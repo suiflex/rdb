@@ -199,7 +199,6 @@ fn run_sql(c: &Connection, sql: &str) -> Result<ResultSet> {
         let mut stmt = c.prepare(sql).map_err(|e| RdbError::Query(sq_err(&e)))?;
         let cols: Vec<Column> = stmt
             .column_names()
-            .into_iter()
             .map(|name| Column {
                 name: name.to_string(),
                 type_name: String::new(),
