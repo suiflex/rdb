@@ -127,7 +127,7 @@ rdb-cli mcp
 
 In the desktop app, open **Settings → MCP** to register a saved connection with an agent client.
 Choose the databases, client, and scope, then register. Write access is off by default.
-For project scope, choose the project directory when prompted.
+Global scope registers the server for your account across projects. For supported clients, Project scope registers it in the folder you choose.
 
 After copying the macOS app to Applications, launch RDB once to link the bundled CLI into `~/.local/bin`.
 Include that directory in your shell's `PATH`. Check the result or retry from **Settings → MCP → Link rdb-cli for Terminal**.
