@@ -1,6 +1,7 @@
 use crate::{AppState, MainWindow, McpOption};
 use rdb_cli::{
-    build_server_spec, harnesses, register, supports_project, RegistrationOptions, Scope,
+    build_server_spec, harnesses, register, supports_project, RegistrationError,
+    RegistrationOptions, Scope,
 };
 use rdb_connstore::Engine;
 use slint::{ComponentHandle, Model, ModelRc};
@@ -106,6 +107,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         if w.get_mcp_registering() {
             return;
         }
+        w.set_mcp_warning(true);
         let rows: Vec<_> = w
             .get_mcp_connections()
             .iter()
@@ -124,7 +126,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
                 .iter()
                 .any(|id| !store.borrow().list().iter().any(|c| c.id == *id))
         {
-            w.set_mcp_status("Select existing connections and at least one harness.".into());
+            w.set_mcp_status("Warning: Select existing connections and at least one harness.".into());
             return;
         }
         let mut options = RegistrationOptions::default();
@@ -133,7 +135,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
             if !dir.is_absolute() || !dir.is_dir() || !clients.iter().copied().all(supports_project)
             {
                 w.set_mcp_status(
-                    "Choose an existing project folder and project-compatible harnesses.".into(),
+                    "Warning: Choose an existing project folder and project-compatible harnesses.".into(),
                 );
                 return;
             }
@@ -150,26 +152,37 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
             match build_server_spec(harness, name.trim().to_owned(), &ids, &databases, writes) {
                 Ok(spec) => registrations.push((harness, spec)),
                 Err(e) => {
-                    w.set_mcp_status(e.into());
+                    w.set_mcp_status(format!("Warning: {e}").into());
                     return;
                 }
             }
         }
+        w.set_mcp_warning(false);
         w.set_mcp_registering(true);
         w.set_mcp_status("Registering…".into());
         let weak = w.as_weak();
         rt.spawn_blocking(move || {
+            let mut failed = false;
             let messages: Vec<_> = registrations
                 .into_iter()
-                .map(|(harness, spec)| match register(harness, &spec, &options) {
+                .map(|(harness, spec)| {
+                    let result = register(harness, &spec, &options);
+                    failed |= result.is_err();
+                    match result {
                     Ok(result) => format!("{}: {} ({})", harness.id(), result.action, result.name),
-                    Err(error) => format!("{}: {error}", harness.id()),
+                    Err(RegistrationError::Conflict { .. }) => format!(
+                        "Warning: {} already has a different configuration for {}. Its existing permissions still apply. Run rdb-cli mcp to confirm replacement.",
+                        harness.id(), spec.name
+                    ),
+                    Err(error) => format!("Warning: {} registration failed. {error}", harness.id()),
+                    }
                 })
                 .collect();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(w) = weak.upgrade() {
+                    w.set_mcp_warning(failed);
                     w.set_mcp_registering(false);
-                    w.set_mcp_status(messages.join("\n").into());
+                    w.set_mcp_status(messages.join("\n\n").into());
                 }
             });
         });
@@ -207,7 +220,9 @@ fn wire_cli_link(window: &MainWindow) {
     let weak = window.as_weak();
     window.on_link_cli(move || {
         if let Some(w) = weak.upgrade() {
-            w.set_mcp_status(install().into());
+            let message = install();
+            w.set_mcp_warning(message.starts_with("Could not"));
+            w.set_mcp_status(message.into());
         }
     });
 }

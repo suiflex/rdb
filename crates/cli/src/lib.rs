@@ -1,5 +1,5 @@
 use kurir::ServerSpec;
-pub use kurir::{register, Harness, RegistrationOptions, Scope};
+pub use kurir::{register, Error as RegistrationError, Harness, RegistrationOptions, Scope};
 
 pub fn harnesses() -> impl Iterator<Item = Harness> {
     Harness::ALL.into_iter().filter(|h| !h.is_snippet_only())
