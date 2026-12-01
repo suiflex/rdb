@@ -4039,7 +4039,8 @@ callback create-table-commit();
                     }
                 }
 
-                if root.settings-tab == 4: VerticalLayout {
+                if root.settings-tab == 4: mcp-form := VerticalLayout {
+                    property <bool> project-scope: false;
                     spacing: Tokens.sp2;
                     init => { root.load-mcp-connections(); }
                     SettingsSectionHeader { label: "Register a stdio MCP server"; }
@@ -4055,23 +4056,33 @@ callback create-table-commit();
                     harness := SelectBox {
                         model: root.mcp-harnesses;
                         current-value: "Choose agent client";
-                        selected(value) => { scope.current-value = "User"; }
+                        selected(value) => { mcp-form.project-scope = false; }
                     }
+                    Text { text: "MCP server name"; color: Tokens.text; font-size: Tokens.font-sm; }
                     name := FormField { text: "rdb"; placeholder: "Server name"; height: 36px; }
-                    scope := SelectBox {
-                        model: root.mcp-supports-project(harness.current-value) ? ["User", "Project"] : ["User"];
-                        current-value: "User";
+                    ChoiceRow {
+                        label: "Registration scope";
+                        option-a: "Global";
+                        option-b: "Project";
+                        index: mcp-form.project-scope ? 1 : 0;
+                        enabled: root.mcp-supports-project(harness.current-value);
+                        description: harness.current-value == "Choose agent client"
+                            ? "Choose a client to see which scopes it supports."
+                            : !self.enabled ? "This client supports global registration for your account only."
+                            : mcp-form.project-scope ? "Register in the project folder you select."
+                            : "Register for your account across projects.";
+                        chosen(i) => { mcp-form.project-scope = self.enabled && i == 1; }
                     }
                     writes := ToggleRow {
                         label: "Allow write queries";
                         toggled => { writes.checked = !writes.checked; }
                     }
                     PrimaryButton {
-                        text: scope.current-value == "Project" ? "Choose project and register" : "Register for current user";
+                        text: mcp-form.project-scope ? "Choose project and register" : "Register for current user";
                         enabled: !root.mcp-registering && databases.text != "" && name.text != ""
                             && connection.current-value != "Choose saved connection" && harness.current-value != "Choose agent client";
                         clicked => { root.register-mcp(connection.current-value, databases.text, harness.current-value,
-                            name.text, writes.checked, scope.current-value == "Project"); }
+                            name.text, writes.checked, mcp-form.project-scope); }
                     }
                     if root.can-link-cli: SecondaryButton {
                         text: "Link rdb-cli for Terminal";
