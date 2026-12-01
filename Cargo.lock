@@ -6716,6 +6716,7 @@ dependencies = [
  "rdb-core",
  "rdb-runtime",
  "rustls",
+ "tempfile",
  "tokio",
 ]
 
@@ -6869,6 +6870,7 @@ dependencies = [
 name = "rdb-mcp"
 version = "0.50.1"
 dependencies = [
+ "clap",
  "rdb-connstore",
  "rdb-core",
  "rdb-runtime",
