@@ -881,6 +881,7 @@ callback create-table-commit();
     in property <int> mcp-connection-count;
     in-out property <string> mcp-databases;
     in-out property <string> mcp-status;
+    in property <bool> mcp-warning;
     in-out property <bool> mcp-registering;
     in property <bool> can-link-cli;
     callback load-mcp-connections();
@@ -4048,7 +4049,7 @@ callback create-table-commit();
                 if root.settings-tab == 4: mcp-form := VerticalLayout {
                     property <bool> project-scope: false;
                     property <string> project-folder;
-                    spacing: Tokens.sp2;
+                    spacing: Tokens.sp4;
                     init => { root.load-mcp-connections(); }
                     SettingsSectionHeader { label: "Register a stdio MCP server"; }
                     if root.mcp-connections.length == 0: Text {
@@ -4059,14 +4060,20 @@ callback create-table-commit();
                         label: "Saved connections"; options: root.mcp-connections; count: root.mcp-connection-count;
                         pick(i, value) => { root.pick-mcp-connection(i, value); }
                     }
-                    Text { text: "Allowed databases for all selected connections"; color: Tokens.text; font-size: Tokens.font-sm; }
-                    FormField { text <=> root.mcp-databases; placeholder: "Database names, separated by commas"; height: 36px; }
+                    VerticalLayout {
+                        spacing: Tokens.sp1;
+                        Text { text: "Allowed databases for all selected connections"; color: Tokens.text; font-size: Tokens.font-sm; }
+                        FormField { text <=> root.mcp-databases; placeholder: "Database names, separated by commas"; height: 36px; }
+                    }
                     McpPicker {
                         label: "Agent harnesses"; options: root.mcp-harnesses; count: root.mcp-harness-count;
                         pick(i, value) => { root.pick-mcp-harness(i, value); }
                     }
-                    Text { text: "MCP server name"; color: Tokens.text; font-size: Tokens.font-sm; }
-                    name := FormField { text: "rdb"; placeholder: "Server name"; height: 36px; }
+                    VerticalLayout {
+                        spacing: Tokens.sp1;
+                        Text { text: "MCP server name"; color: Tokens.text; font-size: Tokens.font-sm; }
+                        name := FormField { text: "rdb"; placeholder: "Server name"; height: 36px; }
+                    }
                     ChoiceRow {
                         label: "Registration scope";
                         option-a: "Global";
@@ -4080,14 +4087,16 @@ callback create-table-commit();
                         chosen(i) => { mcp-form.project-scope = i == 1 && (root.mcp-harness-count == 0 || root.mcp-project-supported); }
                     }
                     if mcp-form.project-scope: VerticalLayout {
+                        spacing: Tokens.sp2;
                         SecondaryButton {
                             text: mcp-form.project-folder == "" ? "Choose project folder…" : "Change project folder…";
                             clicked => { mcp-form.project-folder = root.choose-mcp-project(mcp-form.project-folder); }
                         }
-                        Text { text: mcp-form.project-folder; wrap: word-wrap; color: Tokens.text; font-size: Tokens.font-sm; }
+                        if mcp-form.project-folder != "": Text { text: mcp-form.project-folder; wrap: word-wrap; color: Tokens.text; font-size: Tokens.font-sm; }
                     }
                     writes := ToggleRow {
                         label: "Allow write queries";
+                        description: "Click Register to apply these settings. Done closes this window.";
                         toggled => { writes.checked = !writes.checked; }
                     }
                     PrimaryButton {
@@ -4101,7 +4110,7 @@ callback create-table-commit();
                         text: "Link rdb-cli for Terminal";
                         clicked => { root.link-cli(); }
                     }
-                    Text { text: root.mcp-status; color: Tokens.text; font-size: Tokens.font-sm; wrap: word-wrap; }
+                    if root.mcp-status != "": Text { text: root.mcp-status; color: root.mcp-warning ? Tokens.warn : Tokens.text; font-size: Tokens.font-sm; wrap: word-wrap; }
                 }
                 if root.settings-tab == 3: AgentSettings {
                     section <=> root.agent-settings-section;
