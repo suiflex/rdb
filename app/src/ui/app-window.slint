@@ -4197,12 +4197,10 @@ callback create-table-commit();
                     : settings-panel.server-name == "" ? "Enter an MCP server name."
                     : settings-panel.project-scope && !root.mcp-project-supported ? "Choose Global or deselect these harnesses: " + root.mcp-global-only
                     : settings-panel.project-scope && settings-panel.project-folder == "" ? "Choose a project folder." : "";
-                property <bool> attempted;
-                changed missing => { self.attempted = false; }
                 if mcp-footer.missing != "": Text {
-                    text: (mcp-footer.attempted ? "Registration incomplete. " : "") + mcp-footer.missing;
+                    text: mcp-footer.missing;
                     wrap: word-wrap;
-                    color: mcp-footer.attempted ? Tokens.warn : Tokens.text-dim;
+                    color: Tokens.text-dim;
                     font-size: Tokens.font-sm;
                 }
                 HorizontalLayout {
@@ -4211,11 +4209,9 @@ callback create-table-commit();
                     SecondaryButton { text: "Close"; clicked => { root.settings-open = false; } }
                     PrimaryButton {
                         text: "Review registration…";
-                        enabled: !root.mcp-registering;
+                        enabled: !root.mcp-registering && mcp-footer.missing == "";
                         clicked => {
-                            if mcp-footer.missing != "" {
-                                mcp-footer.attempted = true;
-                            } else {
+                            if self.enabled {
                                 root.register-mcp(settings-panel.server-name, settings-panel.allow-writes,
                                     settings-panel.project-scope, settings-panel.project-folder);
                             }
