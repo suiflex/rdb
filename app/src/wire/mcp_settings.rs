@@ -56,7 +56,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         w.set_mcp_harnesses(ModelRc::from(clients.as_slice()));
         w.set_mcp_connection_count(0);
         w.set_mcp_harness_count(0);
-        w.set_mcp_project_supported(false);
+        w.set_mcp_global_only(Default::default());
         w.set_mcp_databases(Default::default());
     });
     let store = state.store.clone();
@@ -91,12 +91,13 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         pick(&rows, i, value);
         let selected: Vec<_> = rows.iter().filter(|r| r.selected).collect();
         w.set_mcp_harness_count(selected.len() as i32);
-        w.set_mcp_project_supported(
-            !selected.is_empty()
-                && selected
-                    .iter()
-                    .all(|r| r.key.parse().is_ok_and(supports_project)),
-        );
+        let global_only = selected
+            .iter()
+            .filter(|row| !row.key.parse().is_ok_and(supports_project))
+            .map(|row| row.label.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        w.set_mcp_global_only(global_only.into());
     });
     window.on_choose_mcp_project(|previous| {
         let mut dialog = rfd::FileDialog::new();
