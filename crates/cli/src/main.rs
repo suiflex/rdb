@@ -1,5 +1,4 @@
 use std::{
-    collections::BTreeMap,
     error::Error,
     io::{self, IsTerminal},
     process::ExitCode,
@@ -7,7 +6,9 @@ use std::{
 
 use clap::{Parser, Subcommand};
 use inquire::{Confirm, MultiSelect, Select, Text};
-use kurir::{register, Harness, RegistrationOptions, Scope, ServerSpec};
+use rdb_cli::{
+    build_server_spec, harnesses, register, supports_project, RegistrationOptions, Scope,
+};
 use rdb_connstore::{ConnStore, Engine, SavedConnection};
 use rdb_runtime::AnyDriver;
 
@@ -95,27 +96,26 @@ async fn manage_mcp() -> Result<(), Box<dyn Error>> {
     let allow_writes = Confirm::new("Allow write queries on this connection?")
         .with_default(false)
         .prompt()?;
-    let harnesses = Harness::ALL
-        .iter()
-        .copied()
-        .filter(|harness| !harness.is_snippet_only() && harness.id() != "arsy-code")
+    let harness_choices = harnesses()
         .map(|harness| format!("{} — {}", harness.id(), harness.summary()))
         .collect::<Vec<_>>();
-    let selected_harness = Select::new("Select the agent client", harnesses)
+    let selected_harness = Select::new("Select the agent client", harness_choices)
         .with_page_size(12)
         .prompt()?;
     let harness_id = selected_harness
         .split_once(" — ")
         .map(|(id, _)| id)
         .ok_or("Could not resolve the selected agent client")?;
-    let harness = Harness::ALL
-        .iter()
-        .copied()
+    let harness = harnesses()
         .find(|candidate| candidate.id() == harness_id)
         .ok_or("The selected agent client is not supported")?;
     let selected_scope = Select::new(
         "Where should Kurir register this MCP server?",
-        vec!["Project", "User"],
+        if supports_project(harness) {
+            vec!["Project", "User"]
+        } else {
+            vec!["User"]
+        },
     )
     .prompt()?;
     let scope = match selected_scope {
@@ -141,7 +141,13 @@ async fn manage_mcp() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    let spec = build_server_spec(server_name, &connection.id, &databases, allow_writes);
+    let spec = build_server_spec(
+        harness,
+        server_name,
+        &connection.id,
+        &databases,
+        allow_writes,
+    )?;
     let options = RegistrationOptions {
         scope,
         cwd: std::env::current_dir()?,
@@ -169,26 +175,6 @@ async fn manage_mcp() -> Result<(), Box<dyn Error>> {
     }
     Ok(())
 }
-fn build_server_spec(
-    server_name: String,
-    connection_id: &str,
-    databases: &[String],
-    allow_writes: bool,
-) -> ServerSpec {
-    let mut env = BTreeMap::new();
-    env.insert(
-        "RDB_MCP_SCOPE_CONNECTION_IDS".to_string(),
-        connection_id.to_string(),
-    );
-    env.insert("RDB_MCP_SCOPE_DATABASES".to_string(), databases.join(","));
-    if allow_writes {
-        env.insert("RDB_MCP_ALLOW_WRITES".to_string(), "1".to_string());
-    }
-    let mut spec = ServerSpec::stdio(server_name, "rdb-mcp", Vec::new());
-    spec.env = env;
-    spec
-}
-
 async fn database_choices(
     connection: &SavedConnection,
     config: &rdb_core::conn::ConnConfig,
@@ -253,46 +239,4 @@ fn print_registration(result: kurir::RegistrationResult) {
 
 fn install_crypto_provider() {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn server_spec_defaults_to_scoped_read_only_stdio() {
-        let spec = build_server_spec(
-            "rdb-connection".into(),
-            "connection-id",
-            &["app".into()],
-            false,
-        );
-
-        assert_eq!(spec.command.as_deref(), Some("rdb-mcp"));
-        assert_eq!(spec.transport, kurir::Transport::Stdio);
-        assert_eq!(
-            spec.env
-                .get("RDB_MCP_SCOPE_CONNECTION_IDS")
-                .map(String::as_str),
-            Some("connection-id")
-        );
-        assert_eq!(
-            spec.env.get("RDB_MCP_SCOPE_DATABASES").map(String::as_str),
-            Some("app")
-        );
-        assert!(!spec.env.contains_key("RDB_MCP_ALLOW_WRITES"));
-    }
-
-    #[test]
-    fn server_spec_enables_writes_only_for_explicit_opt_in() {
-        let spec = build_server_spec(
-            "rdb-connection".into(),
-            "connection-id",
-            &["app".into()],
-            true,
-        );
-        assert_eq!(
-            spec.env.get("RDB_MCP_ALLOW_WRITES").map(String::as_str),
-            Some("1")
-        );
-    }
 }
