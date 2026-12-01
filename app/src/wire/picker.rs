@@ -1986,6 +1986,7 @@ fn settings_screen_tab(which: &str) -> i32 {
     match which {
         "settings" => 0,
         "settings-updates" => 1,
+        "settings-mcp" => 4,
         _ => 2,
     }
 }
@@ -2167,6 +2168,7 @@ fn schedule_modal_timer(window: &MainWindow, screen: &str) {
             | "whats-new"
             | "settings"
             | "settings-updates"
+            | "settings-mcp"
             | "settings-about"
             | "tooltip"
             | "zoom"
@@ -2222,7 +2224,7 @@ fn schedule_modal_timer(window: &MainWindow, screen: &str) {
                     | "conn-add" | "tab-menu" => {
                         show_chrome_screen(&w, &which)
                     }
-                    "settings" | "settings-updates" | "settings-about" => {
+                    "settings" | "settings-updates" | "settings-mcp" | "settings-about" => {
                         w.set_settings_tab(settings_screen_tab(&which));
                         w.set_settings_open(true);
                     }

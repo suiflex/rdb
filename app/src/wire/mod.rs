@@ -12,6 +12,7 @@ pub(crate) mod edit;
 pub(crate) mod editor;
 pub(crate) mod find;
 pub(crate) mod grid;
+pub(crate) mod mcp_settings;
 pub(crate) mod picker;
 pub(crate) mod query;
 pub(crate) mod runner;

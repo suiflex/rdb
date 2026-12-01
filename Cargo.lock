@@ -6680,6 +6680,7 @@ dependencies = [
  "open",
  "pulldown-cmark",
  "rdb-agent",
+ "rdb-cli",
  "rdb-connstore",
  "rdb-core",
  "rdb-driver-cassandra",

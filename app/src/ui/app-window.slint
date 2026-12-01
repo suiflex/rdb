@@ -9,7 +9,7 @@ import {
     MenuItem as MaterialMenuItem
 } from "@material";
 import {
-    AppMenu, IndexDropDown, SearchCommandPill, BreadcrumbChip, DbBadge, IconButton, OutlineChip, PrimaryButton, SecondaryButton, SelectBox, SettingsSectionHeader, TextButton, Toggle, ToggleRow, ChoiceRow, DangerButton, Tooltip, TooltipArea, Shortcut
+    AppMenu, IndexDropDown, SearchCommandPill, BreadcrumbChip, DbBadge, IconButton, OutlineChip, PrimaryButton, SecondaryButton, FormField, SelectBox, SettingsSectionHeader, TextButton, Toggle, ToggleRow, ChoiceRow, DangerButton, Tooltip, TooltipArea, Shortcut
 } from "components.slint";
 export { Shortcut }
 import { NavCluster } from "nav-cluster.slint";
@@ -873,6 +873,16 @@ callback create-table-commit();
     callback set-error-highlight(bool);
     in-out property <bool> shortcuts-open: false;
     // Settings modal active section: 0 Appearance, 1 Updates, 2 About.
+    in property <[string]> mcp-harnesses;
+    in property <[string]> mcp-connections;
+    in-out property <string> mcp-status;
+    in-out property <bool> mcp-registering;
+    in property <bool> can-link-cli;
+    pure callback mcp-supports-project(string) -> bool;
+    callback load-mcp-connections();
+    callback mcp-default-database(string) -> string;
+    callback register-mcp(string, string, string, string, bool, bool);
+    callback link-cli();
     in-out property <int> settings-tab: 0;
     in property <string> app-version;
 
@@ -3664,7 +3674,7 @@ callback create-table-commit();
                 // --- section tabs ---
                 HorizontalLayout {
                     spacing: 2px;
-                    for tab[i] in ["Appearance", "Updates", "About", "AI"]: Rectangle {
+                    for tab[i] in ["Appearance", "Updates", "About", "AI", "MCP"]: Rectangle {
                         height: 28px;
                         border-radius: Tokens.radius;
                         background: root.settings-tab == i ? Tokens.accent-tint
@@ -4029,6 +4039,46 @@ callback create-table-commit();
                     }
                 }
 
+                if root.settings-tab == 4: VerticalLayout {
+                    spacing: Tokens.sp2;
+                    init => { root.load-mcp-connections(); }
+                    SettingsSectionHeader { label: "Register a stdio MCP server"; }
+                    if root.mcp-connections.length == 0: Text {
+                        text: "Save a connection in RDB to enable registration.";
+                        color: Tokens.text-dim; font-size: Tokens.font-sm;
+                    }
+                    connection := SelectBox {
+                        model: root.mcp-connections; current-value: "Choose saved connection";
+                        selected(value) => { databases.text = root.mcp-default-database(value); }
+                    }
+                    databases := FormField { placeholder: "Database names, separated by commas"; height: 36px; }
+                    harness := SelectBox {
+                        model: root.mcp-harnesses;
+                        current-value: "Choose agent client";
+                        selected(value) => { scope.current-value = "User"; }
+                    }
+                    name := FormField { text: "rdb"; placeholder: "Server name"; height: 36px; }
+                    scope := SelectBox {
+                        model: root.mcp-supports-project(harness.current-value) ? ["User", "Project"] : ["User"];
+                        current-value: "User";
+                    }
+                    writes := ToggleRow {
+                        label: "Allow write queries";
+                        toggled => { writes.checked = !writes.checked; }
+                    }
+                    PrimaryButton {
+                        text: scope.current-value == "Project" ? "Choose project and register" : "Register for current user";
+                        enabled: !root.mcp-registering && databases.text != "" && name.text != ""
+                            && connection.current-value != "Choose saved connection" && harness.current-value != "Choose agent client";
+                        clicked => { root.register-mcp(connection.current-value, databases.text, harness.current-value,
+                            name.text, writes.checked, scope.current-value == "Project"); }
+                    }
+                    if root.can-link-cli: SecondaryButton {
+                        text: "Link rdb-cli for Terminal";
+                        clicked => { root.link-cli(); }
+                    }
+                    Text { text: root.mcp-status; color: Tokens.text; font-size: Tokens.font-sm; wrap: word-wrap; }
+                }
                 if root.settings-tab == 3: AgentSettings {
                     section <=> root.agent-settings-section;
                     config-name <=> root.agent-config-name;
