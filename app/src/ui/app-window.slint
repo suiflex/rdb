@@ -3645,12 +3645,17 @@ callback create-table-commit();
             clicked => { root.settings-open = false; }
         }
 
-        Rectangle {
+        settings-panel := Rectangle {
+            property <bool> project-scope;
+            property <string> project-folder;
+            property <string> server-name;
+            property <bool> allow-writes;
+            property <length> footer-height: root.settings-tab == 4 ? mcp-footer.preferred-height : 0px;
             width: 460px;
             x: (parent.width - self.width) / 2;
             y: min(120px, parent.height / 8);
             // Never past the window's bottom edge; the content scrolls instead.
-            height: min(settings-card.preferred-height, parent.height - self.y - Tokens.sp4);
+            height: min(settings-card.preferred-height + self.footer-height, parent.height - self.y - Tokens.sp4);
             border-radius: Tokens.modal-radius;
             background: MaterialPalette.surface_container_high;
             drop-shadow-blur: 24px;
@@ -3661,6 +3666,8 @@ callback create-table-commit();
             TouchArea {}
 
             ScrollView {
+            y: 0;
+            height: parent.height - settings-panel.footer-height;
             settings-card := VerticalLayout {
                 // Fixed width (= the card's): wrapped text makes the content's
                 // height depend on its width, and inside a ScrollView that width
@@ -4047,10 +4054,14 @@ callback create-table-commit();
                 }
 
                 if root.settings-tab == 4: mcp-form := VerticalLayout {
-                    property <bool> project-scope: false;
-                    property <string> project-folder;
                     spacing: Tokens.sp4;
-                    init => { root.load-mcp-connections(); }
+                    init => {
+                        settings-panel.project-scope = false;
+                        settings-panel.project-folder = "";
+                        settings-panel.server-name = "rdb";
+                        settings-panel.allow-writes = false;
+                        root.load-mcp-connections();
+                    }
                     SettingsSectionHeader { label: "Register a stdio MCP server"; }
                     if root.mcp-connections.length == 0: Text {
                         text: "Save a connection in RDB to enable registration.";
@@ -4072,39 +4083,33 @@ callback create-table-commit();
                     VerticalLayout {
                         spacing: Tokens.sp1;
                         Text { text: "MCP server name"; color: Tokens.text; font-size: Tokens.font-sm; }
-                        name := FormField { text: "rdb"; placeholder: "Server name"; height: 36px; }
+                        FormField { text <=> settings-panel.server-name; placeholder: "Server name"; height: 36px; }
                     }
                     ChoiceRow {
                         label: "Registration scope";
                         option-a: "Global";
                         option-b: "Project";
-                        index: mcp-form.project-scope ? 1 : 0;
-                        enabled: root.mcp-harness-count == 0 || root.mcp-project-supported || mcp-form.project-scope;
+                        index: settings-panel.project-scope ? 1 : 0;
+                        enabled: root.mcp-harness-count == 0 || root.mcp-project-supported || settings-panel.project-scope;
                         description: root.mcp-harness-count == 0 ? "Select an agent harness."
                             : !root.mcp-project-supported ? "One or more selected harnesses support global registration only."
-                            : mcp-form.project-scope ? "Register in the selected project folder."
+                            : settings-panel.project-scope ? "Register in the selected project folder."
                             : "Register for your account across projects.";
-                        chosen(i) => { mcp-form.project-scope = i == 1 && (root.mcp-harness-count == 0 || root.mcp-project-supported); }
+                        chosen(i) => { settings-panel.project-scope = i == 1 && (root.mcp-harness-count == 0 || root.mcp-project-supported); }
                     }
-                    if mcp-form.project-scope: VerticalLayout {
+                    if settings-panel.project-scope: VerticalLayout {
                         spacing: Tokens.sp2;
                         SecondaryButton {
-                            text: mcp-form.project-folder == "" ? "Choose project folder…" : "Change project folder…";
-                            clicked => { mcp-form.project-folder = root.choose-mcp-project(mcp-form.project-folder); }
+                            text: settings-panel.project-folder == "" ? "Choose project folder…" : "Change project folder…";
+                            clicked => { settings-panel.project-folder = root.choose-mcp-project(settings-panel.project-folder); }
                         }
-                        if mcp-form.project-folder != "": Text { text: mcp-form.project-folder; wrap: word-wrap; color: Tokens.text; font-size: Tokens.font-sm; }
+                        if settings-panel.project-folder != "": Text { text: settings-panel.project-folder; wrap: word-wrap; color: Tokens.text; font-size: Tokens.font-sm; }
                     }
-                    writes := ToggleRow {
+                    ToggleRow {
+                        checked: settings-panel.allow-writes;
                         label: "Allow write queries";
-                        description: "Click Register to apply these settings. Done closes this window.";
-                        toggled => { writes.checked = !writes.checked; }
-                    }
-                    PrimaryButton {
-                        text: mcp-form.project-scope ? "Register in project" : "Register for current user";
-                        enabled: !root.mcp-registering && root.mcp-databases != "" && name.text != ""
-                            && root.mcp-connection-count > 0 && root.mcp-harness-count > 0
-                            && (!mcp-form.project-scope || (root.mcp-project-supported && mcp-form.project-folder != ""));
-                        clicked => { root.register-mcp(name.text, writes.checked, mcp-form.project-scope, mcp-form.project-folder); }
+                        description: "Review the registration before applying these settings.";
+                        toggled => { settings-panel.allow-writes = !settings-panel.allow-writes; }
                     }
                     if root.can-link-cli: SecondaryButton {
                         text: "Link rdb-cli for Terminal";
@@ -4161,7 +4166,7 @@ callback create-table-commit();
                 }
 
                 // --- done ---
-                HorizontalLayout {
+                if root.settings-tab != 4: HorizontalLayout {
                     if root.settings-tab == 0: SecondaryButton {
                         text: "Keyboard Shortcuts";
                         clicked => {
@@ -4176,6 +4181,37 @@ callback create-table-commit();
                     }
                 }
             }
+            }
+            mcp-footer := VerticalLayout {
+                visible: root.settings-tab == 4;
+                y: parent.height - settings-panel.footer-height;
+                height: settings-panel.footer-height;
+                width: parent.width;
+                padding: Tokens.sp3;
+                spacing: Tokens.sp2;
+                Rectangle { height: 1px; background: Tokens.border; }
+                property <string> missing: root.mcp-connection-count == 0 ? "Select a saved connection."
+                    : root.mcp-harness-count == 0 ? "Select an agent harness."
+                    : root.mcp-databases == "" ? "Enter an allowed database."
+                    : settings-panel.server-name == "" ? "Enter a server name."
+                    : settings-panel.project-scope && !root.mcp-project-supported ? "Choose Global or select project-compatible harnesses."
+                    : settings-panel.project-scope && settings-panel.project-folder == "" ? "Choose a project folder." : "";
+                if mcp-footer.missing != "": Text {
+                    text: mcp-footer.missing; color: Tokens.text-dim; font-size: Tokens.font-sm;
+                }
+                HorizontalLayout {
+                    spacing: Tokens.sp2;
+                    Rectangle { horizontal-stretch: 1; }
+                    SecondaryButton { text: "Close"; clicked => { root.settings-open = false; } }
+                    PrimaryButton {
+                        text: "Review registration…";
+                        enabled: !root.mcp-registering && mcp-footer.missing == "";
+                        clicked => {
+                            root.register-mcp(settings-panel.server-name, settings-panel.allow-writes,
+                                settings-panel.project-scope, settings-panel.project-folder);
+                        }
+                    }
+                }
             }
         }
     }
