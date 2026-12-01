@@ -173,7 +173,15 @@ mod tests {
             register(Harness::Omp, &spec, &options),
             Err(kurir::Error::Conflict { .. })
         ));
-        assert_eq!(std::fs::read_to_string(config).unwrap(), original);
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), original);
+        let replacement = RegistrationOptions {
+            force: true,
+            ..options.clone()
+        };
+        assert!(register(Harness::Omp, &spec, &replacement).unwrap().changed);
+        assert!(!register(Harness::Omp, &spec, &options).unwrap().changed);
+        let updated = std::fs::read_to_string(config).unwrap();
+        assert_eq!(updated.matches("RDB_MCP_SCOPE_CONNECTION_IDS").count(), 1);
     }
 
     #[test]

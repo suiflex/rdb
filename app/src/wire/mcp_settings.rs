@@ -15,6 +15,15 @@ fn pick(options: &ModelRc<McpOption>, index: i32, selected: bool) {
     }
 }
 
+fn confirm(title: &str, description: &str) -> bool {
+    rfd::MessageDialog::new()
+        .set_title(title)
+        .set_description(description)
+        .set_buttons(rfd::MessageButtons::YesNo)
+        .show()
+        == rfd::MessageDialogResult::Yes
+}
+
 pub(crate) fn wire(window: &MainWindow, state: &AppState) {
     let store = state.store.clone();
     let weak = window.as_weak();
@@ -159,25 +168,46 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         }
         w.set_mcp_warning(false);
         w.set_mcp_registering(true);
+        let targets = registrations.iter().map(|(h, _)| h.id()).collect::<Vec<_>>().join(", ");
+        let scope = if project { folder.as_str() } else { "Current user" };
+        let access = if writes { "Read and write" } else { "Read only" };
+        let summary = format!(
+            "Server: {}\nHarnesses: {targets}\nScope: {scope}\nConnections: {}\nDatabases: {}\nAccess: {access}",
+            name.trim(), rows.iter().map(|r| r.label.as_str()).collect::<Vec<_>>().join(", "), databases.join(", ")
+        );
+        if !confirm("Register this MCP server?", &summary) {
+            w.set_mcp_registering(false);
+            w.set_mcp_status("Registration canceled.".into());
+            return;
+        }
         w.set_mcp_status("Registering…".into());
         let weak = w.as_weak();
         rt.spawn_blocking(move || {
             let mut failed = false;
-            let messages: Vec<_> = registrations
-                .into_iter()
-                .map(|(harness, spec)| {
-                    let result = register(harness, &spec, &options);
-                    failed |= result.is_err();
-                    match result {
-                    Ok(result) => format!("{}: {} ({})", harness.id(), result.action, result.name),
-                    Err(RegistrationError::Conflict { .. }) => format!(
-                        "Warning: {} already has a different configuration for {}. Its existing permissions still apply. Run rdb-cli mcp to confirm replacement.",
-                        harness.id(), spec.name
-                    ),
-                    Err(error) => format!("Warning: {} registration failed. {error}", harness.id()),
+            let mut messages = Vec::new();
+            for (harness, spec) in registrations {
+                let mut result = register(harness, &spec, &options);
+                if matches!(result, Err(RegistrationError::Conflict { .. })) {
+                    let question = format!("{} already has a different configuration for {}. Replace it with the settings below?\n\n{summary}", harness.id(), spec.name);
+                    let (reply, answer) = std::sync::mpsc::channel();
+                    if slint::invoke_from_event_loop(move || {
+                        let _ = reply.send(confirm("Replace existing MCP configuration?", &question));
+                    }).is_err() {
+                        return;
                     }
-                })
-                .collect();
+                    if !answer.recv().unwrap_or(false) {
+                        messages.push(format!("{}: kept existing configuration and permissions.", harness.id()));
+                        continue;
+                    }
+                    let replacement = RegistrationOptions { force: true, ..options.clone() };
+                    result = register(harness, &spec, &replacement);
+                }
+                failed |= result.is_err();
+                messages.push(match result {
+                    Ok(result) => format!("{}: {} ({})", harness.id(), result.action, result.name),
+                    Err(error) => format!("Warning: {} registration failed. {error}", harness.id()),
+                });
+            }
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(w) = weak.upgrade() {
                     w.set_mcp_warning(failed);
