@@ -144,7 +144,7 @@ async fn manage_mcp() -> Result<(), Box<dyn Error>> {
     let spec = build_server_spec(
         harness,
         server_name,
-        &connection.id,
+        &[&connection.id],
         &databases,
         allow_writes,
     )?;

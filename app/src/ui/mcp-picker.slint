@@ -1,0 +1,38 @@
+import { CheckBox, ScrollView } from "std-widgets.slint";
+import { SecondaryButton } from "components.slint";
+import { Tokens } from "tokens.slint";
+
+export struct McpOption { key: string, label: string, selected: bool }
+
+export component McpPicker inherits VerticalLayout {
+    in property <string> label;
+    in property <[McpOption]> options;
+    in property <int> count;
+    callback pick(int, bool);
+    property <bool> expanded;
+    spacing: Tokens.sp1;
+    SecondaryButton {
+        text: root.label + " (" + root.count + " selected) " + (root.expanded ? "▴" : "▾");
+        clicked => { root.expanded = !root.expanded; }
+    }
+    if root.expanded && root.options.length > 0: VerticalLayout {
+        spacing: Tokens.sp1;
+        SecondaryButton {
+            text: root.count == root.options.length ? "Clear selection" : "Select all";
+            clicked => { root.pick(-1, root.count != root.options.length); }
+        }
+        ScrollView {
+            height: min(128px, root.options.length * 32px);
+            VerticalLayout {
+                for row[i] in root.options: CheckBox {
+                    height: 32px;
+                    text: row.label;
+                    property <bool> selected: row.selected;
+                    init => { self.checked = self.selected; }
+                    changed selected => { self.checked = self.selected; }
+                    toggled => { root.pick(i, self.checked); }
+                }
+            }
+        }
+    }
+}
