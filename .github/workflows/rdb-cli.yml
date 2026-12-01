@@ -34,4 +34,4 @@ jobs:
           shared-key: rdb-cli
       - run: cargo fmt -p rdb-cli --check
       - run: cargo clippy -p rdb-cli --all-targets -- -D warnings
-      - run: cargo test -p rdb-cli --bin rdb-cli
+      - run: cargo test -p rdb-cli
