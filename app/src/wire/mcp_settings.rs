@@ -1,101 +1,169 @@
-use crate::{AppState, MainWindow};
+use crate::{AppState, MainWindow, McpOption};
 use rdb_cli::{
     build_server_spec, harnesses, register, supports_project, RegistrationOptions, Scope,
 };
-use rdb_connstore::{Engine, SavedConnection};
-use slint::{ComponentHandle, ModelRc, SharedString};
+use rdb_connstore::Engine;
+use slint::{ComponentHandle, Model, ModelRc};
 
-fn label(connection: &SavedConnection) -> String {
-    format!("{} — {}", connection.name, connection.id)
+fn pick(options: &ModelRc<McpOption>, index: i32, selected: bool) {
+    for (i, mut row) in options.iter().enumerate() {
+        if (index == -1 || index == i as i32) && row.selected != selected {
+            row.selected = selected;
+            options.set_row_data(i, row);
+        }
+    }
 }
 
 pub(crate) fn wire(window: &MainWindow, state: &AppState) {
-    window.on_mcp_supports_project(|id| id.parse().is_ok_and(supports_project));
-    let names: Vec<SharedString> = harnesses().map(|h| h.id().into()).collect();
-    window.set_mcp_harnesses(ModelRc::from(names.as_slice()));
     let store = state.store.clone();
     let weak = window.as_weak();
     window.on_load_mcp_connections(move || {
-        if let Some(w) = weak.upgrade() {
-            let labels: Vec<SharedString> = store
-                .borrow()
-                .list()
-                .iter()
-                .map(|c| label(c).into())
-                .collect();
-            w.set_mcp_connections(ModelRc::from(labels.as_slice()));
-        }
-    });
-    let store = state.store.clone();
-    let weak = window.as_weak();
-    window.on_mcp_default_database(move |choice| {
-        store
+        let Some(w) = weak.upgrade() else { return };
+        let rows: Vec<_> = store
             .borrow()
             .list()
             .iter()
-            .find(|c| label(c) == choice.as_str())
-            .map(|c| match c.engine {
-                Engine::Sqlite => "main",
-                Engine::Redis | Engine::Valkey => c.database.as_deref().unwrap_or("0"),
-                _ => c.database.as_deref().unwrap_or(""),
+            .map(|c| McpOption {
+                key: c.id.clone().into(),
+                label: format!("{} — {} ({})", c.name, c.engine.display(), c.id).into(),
+                selected: false,
             })
-            .unwrap_or("")
-            .into()
+            .collect();
+        let clients: Vec<_> = harnesses()
+            .map(|h| McpOption {
+                key: h.id().into(),
+                label: h.id().into(),
+                selected: false,
+            })
+            .collect();
+        w.set_mcp_connections(ModelRc::from(rows.as_slice()));
+        w.set_mcp_harnesses(ModelRc::from(clients.as_slice()));
+        w.set_mcp_connection_count(0);
+        w.set_mcp_harness_count(0);
+        w.set_mcp_project_supported(false);
+        w.set_mcp_databases(Default::default());
     });
     let store = state.store.clone();
+    let weak = window.as_weak();
+    window.on_pick_mcp_connection(move |i, value| {
+        let Some(w) = weak.upgrade() else { return };
+        let rows = w.get_mcp_connections();
+        pick(&rows, i, value);
+        let selected: Vec<_> = rows.iter().filter(|r| r.selected).collect();
+        w.set_mcp_connection_count(selected.len() as i32);
+        let store = store.borrow();
+        // Only prefill a database when it belongs to the sole selected connection.
+        let default = match selected.as_slice() {
+            [row] => store
+                .list()
+                .iter()
+                .find(|c| c.id == row.key.as_str())
+                .map(|c| match c.engine {
+                    Engine::Sqlite => "main",
+                    Engine::Redis | Engine::Valkey => c.database.as_deref().unwrap_or("0"),
+                    _ => c.database.as_deref().unwrap_or(""),
+                })
+                .unwrap_or(""),
+            _ => "",
+        };
+        w.set_mcp_databases(default.into());
+    });
+    let weak = window.as_weak();
+    window.on_pick_mcp_harness(move |i, value| {
+        let Some(w) = weak.upgrade() else { return };
+        let rows = w.get_mcp_harnesses();
+        pick(&rows, i, value);
+        let selected: Vec<_> = rows.iter().filter(|r| r.selected).collect();
+        w.set_mcp_harness_count(selected.len() as i32);
+        w.set_mcp_project_supported(
+            !selected.is_empty()
+                && selected
+                    .iter()
+                    .all(|r| r.key.parse().is_ok_and(supports_project)),
+        );
+    });
+    window.on_choose_mcp_project(|previous| {
+        let mut dialog = rfd::FileDialog::new();
+        if !previous.is_empty() {
+            dialog = dialog.set_directory(previous.as_str());
+        }
+        dialog
+            .pick_folder()
+            .and_then(|p| p.to_str().map(Into::into))
+            .unwrap_or(previous)
+    });
+    let store = state.store.clone();
+    let weak = window.as_weak();
     let rt = state.rt.clone();
-    window.on_register_mcp(move |choice, databases, harness, name, writes, project| {
+    window.on_register_mcp(move |name, writes, project, folder| {
         let Some(w) = weak.upgrade() else { return };
         if w.get_mcp_registering() {
             return;
         }
-        let store = store.borrow();
-        let Some(conn) = store.list().iter().find(|c| label(c) == choice.as_str()) else {
-            w.set_mcp_status("Choose an existing saved connection.".into());
+        let rows: Vec<_> = w
+            .get_mcp_connections()
+            .iter()
+            .filter(|r| r.selected)
+            .collect();
+        let ids: Vec<_> = rows.iter().map(|r| r.key.as_str()).collect();
+        let clients: Vec<rdb_cli::Harness> = w
+            .get_mcp_harnesses()
+            .iter()
+            .filter(|r| r.selected)
+            .filter_map(|r| r.key.parse().ok())
+            .collect();
+        if clients.is_empty()
+            || ids.is_empty()
+            || ids
+                .iter()
+                .any(|id| !store.borrow().list().iter().any(|c| c.id == *id))
+        {
+            w.set_mcp_status("Select existing connections and at least one harness.".into());
             return;
-        };
-        let databases: Vec<String> = databases.split(',').map(|s| s.trim().to_owned()).collect();
-        let Some(harness) = harnesses().find(|h| h.id() == harness.as_str()) else {
-            return;
-        };
-        let spec = match build_server_spec(
-            harness,
-            name.trim().to_owned(),
-            &conn.id,
-            &databases,
-            writes,
-        ) {
-            Ok(spec) => spec,
-            Err(e) => {
-                w.set_mcp_status(e.into());
-                return;
-            }
-        };
-        drop(store);
+        }
         let mut options = RegistrationOptions::default();
         if project {
-            if !supports_project(harness) {
-                w.set_mcp_status("Choose user scope for this agent client.".into());
+            let dir = std::path::Path::new(folder.as_str());
+            if !dir.is_absolute() || !dir.is_dir() || !clients.iter().copied().all(supports_project)
+            {
+                w.set_mcp_status(
+                    "Choose an existing project folder and project-compatible harnesses.".into(),
+                );
                 return;
             }
-            let Some(dir) = rfd::FileDialog::new().pick_folder() else {
-                return;
-            };
             options.scope = Scope::Project;
-            options.cwd = dir;
+            options.cwd = dir.to_owned();
+        }
+        let databases: Vec<_> = w
+            .get_mcp_databases()
+            .split(',')
+            .map(|s| s.trim().to_owned())
+            .collect();
+        let mut registrations = Vec::new();
+        for harness in clients {
+            match build_server_spec(harness, name.trim().to_owned(), &ids, &databases, writes) {
+                Ok(spec) => registrations.push((harness, spec)),
+                Err(e) => {
+                    w.set_mcp_status(e.into());
+                    return;
+                }
+            }
         }
         w.set_mcp_registering(true);
         w.set_mcp_status("Registering…".into());
         let weak = w.as_weak();
         rt.spawn_blocking(move || {
-            let message = match register(harness, &spec, &options) {
-                Ok(result) => format!("{}: {} ({})", result.action, result.name, harness.id()),
-                Err(error) => error.to_string(),
-            };
+            let messages: Vec<_> = registrations
+                .into_iter()
+                .map(|(harness, spec)| match register(harness, &spec, &options) {
+                    Ok(result) => format!("{}: {} ({})", harness.id(), result.action, result.name),
+                    Err(error) => format!("{}: {error}", harness.id()),
+                })
+                .collect();
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(w) = weak.upgrade() {
                     w.set_mcp_registering(false);
-                    w.set_mcp_status(message.into());
+                    w.set_mcp_status(messages.join("\n").into());
                 }
             });
         });
@@ -153,10 +221,39 @@ fn link_cli(cli: &std::path::Path, bin: &std::path::Path) -> std::io::Result<()>
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn selection_can_include_one_all_or_no_rows() {
+        let rows: Vec<_> = ["a", "b"]
+            .into_iter()
+            .map(|key| McpOption {
+                key: key.into(),
+                label: key.into(),
+                selected: false,
+            })
+            .collect();
+        let model = ModelRc::from(rows.as_slice());
+        let selected = || {
+            model
+                .iter()
+                .filter(|r| r.selected)
+                .map(|r| r.key.to_string())
+                .collect::<Vec<_>>()
+        };
+        pick(&model, 1, true);
+        assert_eq!(selected(), ["b"]);
+        pick(&model, -1, true);
+        assert_eq!(selected(), ["a", "b"]);
+        pick(&model, 0, false);
+        assert_eq!(selected(), ["b"]);
+        pick(&model, -1, false);
+        assert!(selected().is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
     #[test]
     fn links_cli_twice_and_preserves_an_existing_command() {
         let dir = tempfile::tempdir().unwrap();
