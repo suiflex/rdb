@@ -125,16 +125,17 @@ Run the interactive TTY manager:
 rdb-cli mcp
 ```
 
-In the desktop app, open **Settings → MCP** to register a saved connection with an agent client.
-Choose the databases, client, and scope, then register. Write access is off by default.
-Global scope registers the server for your account across projects. For supported clients, Project scope registers it in the folder you choose.
+In **Settings → MCP**, check the saved connections and agent harnesses to register. Each list supports **Select all**.
+Enter the database names that every selected connection may expose. Write access is off by default.
+Choose **Global**, or choose **Project** and browse to the project folder before registering.
+Project registration requires support from every selected harness. The form reports each harness's result.
 
 After copying the macOS app to Applications, launch RDB once to link the bundled CLI into `~/.local/bin`.
 Include that directory in your shell's `PATH`. Check the result or retry from **Settings → MCP → Link rdb-cli for Terminal**.
 
 The manager reads saved RDB connections, lets the user select one connection and database, sets read-only or write-enabled access, and registers `rdb-mcp` with the selected agent through Kurir. The MCP client starts `rdb-mcp` over stdio when it needs the server.
 
-The server exposes `rdb_list_connections`, `rdb_describe_schema`, and `rdb_execute_query`. Connection and database access default to deny. Each registration scopes one connection. Kurir stores the scope in the server environment or command arguments, depending on the client.
+The server exposes `rdb_list_connections`, `rdb_describe_schema`, and `rdb_execute_query`. Connection and database access default to deny. The terminal wizard scopes one connection. The desktop form scopes the checked connection IDs. Kurir stores the scope in the server environment or command arguments, depending on the client.
 
 SQLite connections use the saved database file; the scope name must be `main`. SQL database qualifiers outside the selected database, session/database switches, privilege changes, and procedural SQL are rejected. Database credentials remain the final permission boundary because SQL functions can have side effects.
 

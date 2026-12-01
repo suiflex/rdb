@@ -24,18 +24,20 @@ pub fn supports_project(harness: Harness) -> bool {
 pub fn build_server_spec(
     harness: Harness,
     server_name: String,
-    connection_id: &str,
+    connection_ids: &[&str],
     databases: &[String],
     allow_writes: bool,
 ) -> Result<ServerSpec, String> {
     let valid =
         |value: &str| !value.trim().is_empty() && value == value.trim() && !value.contains(',');
-    if !valid(connection_id)
+    if connection_ids.is_empty()
+        || !connection_ids.iter().all(|id| valid(id))
         || databases.is_empty()
         || !databases.iter().all(|database| valid(database))
     {
         return Err("Select a connection and at least one database. Scope names cannot contain commas or surrounding spaces.".into());
     }
+    let connections = connection_ids.join(",");
     let executable = format!("rdb-mcp{}", std::env::consts::EXE_SUFFIX);
     let sibling = std::env::current_exe()
         .map_err(|e| e.to_string())?
@@ -55,17 +57,15 @@ pub fn build_server_spec(
     ) {
         spec.args = vec![
             "scoped".into(),
-            format!("--connection={connection_id}"),
+            format!("--connection={connections}"),
             format!("--databases={}", databases.join(",")),
         ];
         if allow_writes {
             spec.args.push("--allow-writes".into());
         }
     } else {
-        spec.env.insert(
-            "RDB_MCP_SCOPE_CONNECTION_IDS".to_string(),
-            connection_id.to_string(),
-        );
+        spec.env
+            .insert("RDB_MCP_SCOPE_CONNECTION_IDS".to_string(), connections);
         spec.env
             .insert("RDB_MCP_SCOPE_DATABASES".to_string(), databases.join(","));
         spec.env.insert(
@@ -85,7 +85,7 @@ mod tests {
         let spec = build_server_spec(
             Harness::Cursor,
             "rdb-connection".into(),
-            "connection-id",
+            &["connection-id"],
             &["app".into()],
             false,
         )
@@ -114,7 +114,7 @@ mod tests {
         let spec = build_server_spec(
             Harness::Cursor,
             "rdb-connection".into(),
-            "connection-id",
+            &["connection-id"],
             &["app".into()],
             true,
         )
@@ -130,7 +130,7 @@ mod tests {
         assert!(build_server_spec(
             Harness::Cursor,
             "rdb".into(),
-            "id",
+            &["id"],
             &["one,two".into()],
             false
         )
@@ -139,8 +139,14 @@ mod tests {
 
     #[test]
     fn arsy_persists_scope_in_stdio_arguments() {
-        let spec = build_server_spec(Harness::ArsyCode, "rdb".into(), "id", &["db".into()], false)
-            .unwrap();
+        let spec = build_server_spec(
+            Harness::ArsyCode,
+            "rdb".into(),
+            &["id"],
+            &["db".into()],
+            false,
+        )
+        .unwrap();
         assert_eq!(spec.args, ["scoped", "--connection=id", "--databases=db"]);
         assert!(spec.env.is_empty());
     }
@@ -154,7 +160,8 @@ mod tests {
             ..Default::default()
         };
         let mut spec =
-            build_server_spec(Harness::Omp, "rdb".into(), "id", &["main".into()], false).unwrap();
+            build_server_spec(Harness::Omp, "rdb".into(), &["id"], &["main".into()], false)
+                .unwrap();
         let result = register(Harness::Omp, &spec, &options).unwrap();
         let config = result.target.unwrap();
         assert!(config.starts_with(dir.path()));
@@ -167,5 +174,26 @@ mod tests {
             Err(kurir::Error::Conflict { .. })
         ));
         assert_eq!(std::fs::read_to_string(config).unwrap(), original);
+    }
+
+    #[test]
+    fn env_and_argument_adapters_preserve_selected_ids() {
+        for harness in [Harness::Cursor, Harness::ArsyCode] {
+            let spec =
+                build_server_spec(harness, "rdb".into(), &["a", "b"], &["main".into()], false)
+                    .unwrap();
+            if harness == Harness::Cursor {
+                assert_eq!(spec.env["RDB_MCP_SCOPE_CONNECTION_IDS"], "a,b");
+            } else {
+                assert!(spec.args.contains(&"--connection=a,b".to_string()));
+            }
+            assert!(
+                build_server_spec(harness, "rdb".into(), &["a,b"], &["main".into()], false)
+                    .is_err()
+            );
+            assert!(
+                build_server_spec(harness, "rdb".into(), &[], &["main".into()], false).is_err()
+            );
+        }
     }
 }
