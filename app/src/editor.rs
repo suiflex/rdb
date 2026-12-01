@@ -603,15 +603,14 @@ impl EditorState {
             let t = self.lines[i].trim_start();
             t.is_empty() || t.starts_with(prefix)
         });
-        for i in start..=end {
-            let indent = self.lines[i].len() - self.lines[i].trim_start().len();
-            let body = self.lines[i][indent..].to_string();
+        for line in &mut self.lines[start..=end] {
+            let indent = line.len() - line.trim_start().len();
+            let (head, body) = line.split_at(indent);
             if body.is_empty() {
                 continue;
             }
-            let head = &self.lines[i][..indent];
-            self.lines[i] = if all_commented {
-                let rest = body.strip_prefix(prefix).unwrap_or(&body);
+            *line = if all_commented {
+                let rest = body.strip_prefix(prefix).unwrap_or(body);
                 let rest = rest.strip_prefix(' ').unwrap_or(rest);
                 format!("{head}{rest}")
             } else {
