@@ -9,7 +9,7 @@ import {
     MenuItem as MaterialMenuItem
 } from "@material";
 import {
-    AppMenu, IndexDropDown, SearchCommandPill, BreadcrumbChip, DbBadge, IconButton, OutlineChip, PrimaryButton, SecondaryButton, FormField, SelectBox, SettingsSectionHeader, TextButton, Toggle, ToggleRow, ChoiceRow, DangerButton, Tooltip, TooltipArea, Shortcut
+    AppTextField, AppMenu, IndexDropDown, SearchCommandPill, BreadcrumbChip, DbBadge, IconButton, OutlineChip, PrimaryButton, SecondaryButton, FormField, SelectBox, SettingsSectionHeader, TextButton, Toggle, ToggleRow, ChoiceRow, DangerButton, Tooltip, TooltipArea, Shortcut
 } from "components.slint";
 export { Shortcut }
 import { NavCluster } from "nav-cluster.slint";
@@ -881,6 +881,7 @@ callback create-table-commit();
     in property <[McpOption]> mcp-connections;
     in property <int> mcp-connection-count;
     in-out property <string> mcp-databases;
+    in-out property <bool> mcp-databases-edited;
     in-out property <string> mcp-status;
     in property <bool> mcp-warning;
     in-out property <bool> mcp-registering;
@@ -4075,7 +4076,12 @@ callback create-table-commit();
                     VerticalLayout {
                         spacing: Tokens.sp1;
                         Text { text: "Allowed databases for all selected connections"; color: Tokens.text; font-size: Tokens.font-sm; }
-                        FormField { text <=> root.mcp-databases; placeholder: "Database names, separated by commas"; height: 36px; }
+                        AppTextField {
+                            text <=> root.mcp-databases;
+                            label: "Database names, separated by commas";
+                            height: 36px;
+                            edited(value) => { root.mcp-databases-edited = value != ""; }
+                        }
                     }
                     McpPicker {
                         label: "Agent harnesses"; options: root.mcp-harnesses; count: root.mcp-harness-count;
