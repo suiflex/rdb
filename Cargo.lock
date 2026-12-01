@@ -5645,21 +5645,19 @@ checksum = "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
 
 [[package]]
 name = "oracledb"
-version = "26.0.0-beta.6"
+version = "26.0.0-beta.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03813952b1aeba41b54330ea0fb993c0807c785720ff0b9c3e2c8385c1eda9fe"
+checksum = "d729181747bd69ba53cde2956ea9ddc06cf09d0badaf4a9e89944b7c0b7b4397"
 dependencies = [
  "aes 0.9.1",
  "base16ct",
  "base64ct",
  "cbc 0.2.1",
  "chrono",
- "md-5",
  "pbkdf2",
  "pkcs8",
  "rand 0.10.4",
  "rustls",
- "sha1 0.11.0",
  "sha2 0.11.0",
  "uuid",
  "webpki-roots",
