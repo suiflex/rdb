@@ -3,7 +3,7 @@ use rdb_cli::{
     build_server_spec, harnesses, register, supports_project, RegistrationError,
     RegistrationOptions, Scope,
 };
-use rdb_connstore::Engine;
+use rdb_connstore::{Engine, SavedConnection};
 use slint::{ComponentHandle, Model, ModelRc};
 
 fn pick(options: &ModelRc<McpOption>, index: i32, selected: bool) {
@@ -13,6 +13,26 @@ fn pick(options: &ModelRc<McpOption>, index: i32, selected: bool) {
             options.set_row_data(i, row);
         }
     }
+}
+
+fn saved_databases<'a>(connections: impl Iterator<Item = &'a SavedConnection>) -> String {
+    let mut databases = Vec::new();
+    for connection in connections {
+        let name = match connection.engine {
+            Engine::Sqlite => "main",
+            Engine::Redis | Engine::Valkey => connection.database.as_deref().unwrap_or("0"),
+            _ => connection.database.as_deref().unwrap_or(""),
+        };
+        // The MCP allowlist uses commas as separators and trims each value.
+        if !name.is_empty()
+            && name == name.trim()
+            && !name.contains(',')
+            && !databases.contains(&name)
+        {
+            databases.push(name);
+        }
+    }
+    databases.join(", ")
 }
 
 fn confirm(title: &str, description: &str) -> bool {
@@ -57,6 +77,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         w.set_mcp_connection_count(0);
         w.set_mcp_harness_count(0);
         w.set_mcp_global_only(Default::default());
+        w.set_mcp_databases_edited(false);
         w.set_mcp_databases(Default::default());
     });
     let store = state.store.clone();
@@ -67,22 +88,17 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         pick(&rows, i, value);
         let selected: Vec<_> = rows.iter().filter(|r| r.selected).collect();
         w.set_mcp_connection_count(selected.len() as i32);
-        let store = store.borrow();
-        // Only prefill a database when it belongs to the sole selected connection.
-        let default = match selected.as_slice() {
-            [row] => store
+        if selected.is_empty() {
+            w.set_mcp_databases_edited(false);
+        }
+        if !w.get_mcp_databases_edited() {
+            let store = store.borrow();
+            let connections = store
                 .list()
                 .iter()
-                .find(|c| c.id == row.key.as_str())
-                .map(|c| match c.engine {
-                    Engine::Sqlite => "main",
-                    Engine::Redis | Engine::Valkey => c.database.as_deref().unwrap_or("0"),
-                    _ => c.database.as_deref().unwrap_or(""),
-                })
-                .unwrap_or(""),
-            _ => "",
-        };
-        w.set_mcp_databases(default.into());
+                .filter(|c| selected.iter().any(|row| row.key == c.id.as_str()));
+            w.set_mcp_databases(saved_databases(connections).into());
+        }
     });
     let weak = window.as_weak();
     window.on_pick_mcp_harness(move |i, value| {
@@ -276,6 +292,27 @@ fn link_cli(cli: &std::path::Path, bin: &std::path::Path) -> std::io::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multiple_connections_prefill_distinct_saved_databases() {
+        let rows = [
+            (Engine::Postgres, Some("catalog")),
+            (Engine::Mongo, Some("events")),
+            (Engine::Postgres, Some("catalog")),
+            (Engine::Sqlite, Some("/sample.db")),
+            (Engine::Valkey, None),
+            (Engine::Mongo, None),
+            (Engine::Postgres, Some("a,b")),
+        ]
+        .map(|(engine, database)| {
+            let mut connection = SavedConnection::new("Example", engine, "", 0, "");
+            connection.database = database.map(str::to_owned);
+            connection
+        });
+        assert_eq!(saved_databases(rows.iter()), "catalog, events, main, 0");
+        assert_eq!(saved_databases(rows[..1].iter()), "catalog");
+        assert_eq!(saved_databases(rows[5..].iter()), "");
+    }
 
     #[test]
     fn selection_can_include_one_all_or_no_rows() {
