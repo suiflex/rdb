@@ -1,4 +1,4 @@
-import { CheckBox, ScrollView } from "std-widgets.slint";
+import { CheckBox } from "std-widgets.slint";
 import { SecondaryButton } from "components.slint";
 import { Tokens } from "tokens.slint";
 
@@ -21,18 +21,14 @@ export component McpPicker inherits VerticalLayout {
             text: root.count == root.options.length ? "Clear selection" : "Select all";
             clicked => { root.pick(-1, root.count != root.options.length); }
         }
-        ScrollView {
-            height: min(128px, root.options.length * 32px);
-            VerticalLayout {
-                for row[i] in root.options: CheckBox {
-                    height: 32px;
-                    text: row.label;
-                    property <bool> selected: row.selected;
-                    init => { self.checked = self.selected; }
-                    changed selected => { self.checked = self.selected; }
-                    toggled => { root.pick(i, self.checked); }
-                }
-            }
+        // Settings owns the scroll viewport for the whole form.
+        for row[i] in root.options: CheckBox {
+            height: 32px;
+            text: row.label;
+            property <bool> selected: row.selected;
+            init => { self.checked = self.selected; }
+            changed selected => { self.checked = self.selected; }
+            toggled => { root.pick(i, self.checked); }
         }
     }
 }

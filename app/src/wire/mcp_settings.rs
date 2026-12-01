@@ -25,7 +25,13 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
             .iter()
             .map(|c| McpOption {
                 key: c.id.clone().into(),
-                label: format!("{} — {} ({})", c.name, c.engine.display(), c.id).into(),
+                label: format!(
+                    "{} — {} ({})",
+                    c.name,
+                    c.engine.display(),
+                    c.id.split('-').next().unwrap_or(&c.id)
+                )
+                .into(),
                 selected: false,
             })
             .collect();
