@@ -70,6 +70,7 @@ zoom
 settings
 settings-updates
 settings-about
+settings-mcp
 update-ready
 update-install
 update-installing
