@@ -879,6 +879,7 @@ callback create-table-commit();
     in property <string> mcp-global-only;
     property <bool> mcp-project-supported: root.mcp-harness-count > 0 && root.mcp-global-only == "";
     in property <[McpOption]> mcp-connections;
+    in property <[McpOption]> mcp-selected-connections;
     in property <int> mcp-connection-count;
     in property <bool> mcp-missing-database;
     callback edit-mcp-databases(int, string);
@@ -4073,8 +4074,7 @@ callback create-table-commit();
                         label: "Saved connections"; options: root.mcp-connections; count: root.mcp-connection-count;
                         pick(i, value) => { root.pick-mcp-connection(i, value); }
                     }
-                    for row[i] in root.mcp-connections: VerticalLayout {
-                        visible: row.selected;
+                    for row[i] in root.mcp-selected-connections: VerticalLayout {
                         spacing: Tokens.sp1;
                         Text { text: row.label; color: Tokens.text; font-size: Tokens.font-sm; wrap: word-wrap; }
                         AppTextField {
