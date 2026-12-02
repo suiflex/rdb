@@ -4,7 +4,7 @@ use rdb_cli::{
     RegistrationOptions, Scope,
 };
 use rdb_connstore::{Engine, SavedConnection};
-use slint::{ComponentHandle, Model, ModelRc};
+use slint::{ComponentHandle, Model, ModelExt, ModelRc};
 
 fn pick(options: &ModelRc<McpOption>, index: i32, selected: bool) {
     for (i, mut row) in options.iter().enumerate() {
@@ -86,7 +86,10 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
                 ..Default::default()
             })
             .collect();
-        w.set_mcp_connections(ModelRc::from(rows.as_slice()));
+        let connections = ModelRc::from(rows.as_slice());
+        let selected = connections.clone().filter(|row| row.selected);
+        w.set_mcp_selected_connections(std::rc::Rc::new(selected).into());
+        w.set_mcp_connections(connections);
         w.set_mcp_harnesses(ModelRc::from(clients.as_slice()));
         w.set_mcp_connection_count(0);
         w.set_mcp_harness_count(0);
@@ -103,11 +106,11 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
     let weak = window.as_weak();
     window.on_edit_mcp_databases(move |i, value| {
         let Some(w) = weak.upgrade() else { return };
-        let rows = w.get_mcp_connections();
+        let rows = w.get_mcp_selected_connections();
         if let Some(mut row) = rows.row_data(i as usize) {
             row.databases = value;
             rows.set_row_data(i as usize, row);
-            refresh_selection(&w, &rows);
+            refresh_selection(&w, &w.get_mcp_connections());
         }
     });
     let weak = window.as_weak();
@@ -347,15 +350,20 @@ mod tests {
             })
             .collect();
         let model = ModelRc::from(rows.as_slice());
+        let editors = model.clone().filter(|row| row.selected);
         let selected = || {
-            model
+            editors
                 .iter()
-                .filter(|r| r.selected)
                 .map(|r| r.key.to_string())
                 .collect::<Vec<_>>()
         };
         pick(&model, 1, true);
         assert_eq!(selected(), ["b"]);
+        let mut row = editors.row_data(0).unwrap();
+        row.databases = "example".into();
+        editors.set_row_data(0, row);
+        assert_eq!(model.row_data(1).unwrap().databases.as_str(), "example");
+        assert!(model.row_data(0).unwrap().databases.is_empty());
         pick(&model, -1, true);
         assert_eq!(selected(), ["a", "b"]);
         pick(&model, 0, false);
