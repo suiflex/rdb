@@ -123,6 +123,16 @@ impl Driver for MysqlDriver {
         Ok(())
     }
 
+    async fn list_databases(&self) -> Result<Vec<String>> {
+        let mut conn = self
+            .pool
+            .get_conn()
+            .await
+            .map_err(|e| RdbError::Connection(e.to_string()))?;
+        conn.query("SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys') ORDER BY schema_name")
+            .await.map_err(|e| RdbError::Schema(e.to_string()))
+    }
+
     async fn schema(&self) -> Result<Schema> {
         let mut conn = self
             .pool

@@ -2,7 +2,7 @@ import { CheckBox } from "std-widgets.slint";
 import { SecondaryButton } from "components.slint";
 import { Tokens } from "tokens.slint";
 
-export struct McpOption { key: string, label: string, selected: bool, databases: string, environment: string }
+export struct McpOption { key: string, label: string, selected: bool, databases: string, environment: string, choices: [string], discovery: string }
 
 export component McpPicker inherits VerticalLayout {
     in property <string> label;
