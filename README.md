@@ -126,16 +126,16 @@ rdb-cli mcp
 ```
 
 In **Settings → MCP**, check the saved connections and agent harnesses to register. Each list supports **Select all**.
-Enter the database names that every selected connection may expose. Write access is off by default.
+Each selected connection gets its own MCP entry named `<prefix>-<environment>-<connection-id>`. Review or edit its allowed databases separately. Write access is off by default.
 Choose **Global**, or choose **Project** and browse to the project folder before registering.
-Project registration requires support from every selected harness. The form reports each harness's result.
+Project registration requires support from every selected harness. For an existing combined entry, select the same connections and use its name as the prefix. After registration succeeds, RDB asks before removing a matching combined entry from file-backed clients such as Claude Code. For CLI-managed clients, remove the old combined entry through the client.
 
 After copying the macOS app to Applications, launch RDB once to link the bundled CLI into `~/.local/bin`.
 Include that directory in your shell's `PATH`. Check the result or retry from **Settings → MCP → Link rdb-cli for Terminal**.
 
 The manager reads saved RDB connections, lets the user select one connection and database, sets read-only or write-enabled access, and registers `rdb-mcp` with the selected agent through Kurir. The MCP client starts `rdb-mcp` over stdio when it needs the server.
 
-The server exposes `rdb_list_connections`, `rdb_describe_schema`, and `rdb_execute_query`. Connection and database access default to deny. The terminal wizard scopes one connection. The desktop form scopes the checked connection IDs. Kurir stores the scope in the server environment or command arguments, depending on the client.
+The server exposes `rdb_list_connections`, `rdb_describe_schema`, and `rdb_execute_query`. Connection and database access default to deny. The terminal wizard scopes one connection. Both entry points scope each server to one connection ID. Restart the harness after replacing legacy combined entries. Kurir stores the scope in the server environment or command arguments, depending on the client.
 
 SQLite connections use the saved database file; the scope name must be `main`. SQL database qualifiers outside the selected database, session/database switches, privilege changes, and procedural SQL are rejected. Database credentials remain the final permission boundary because SQL functions can have side effects.
 
