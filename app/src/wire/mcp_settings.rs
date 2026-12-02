@@ -15,17 +15,59 @@ fn pick(options: &ModelRc<McpOption>, index: i32, selected: bool) {
     }
 }
 
-fn saved_database(connection: &SavedConnection) -> &str {
+fn valid_name(name: &str) -> bool {
+    !name.is_empty() && name == name.trim() && !name.contains(',')
+}
+
+fn saved_database(connection: &SavedConnection) -> String {
+    let saved = connection.database.as_deref().filter(|s| !s.is_empty());
     let name = match connection.engine {
         Engine::Sqlite => "main",
-        Engine::Redis | Engine::Valkey => connection.database.as_deref().unwrap_or("0"),
-        _ => connection.database.as_deref().unwrap_or(""),
+        Engine::Redis | Engine::Valkey => saved.unwrap_or("0"),
+        Engine::Clickhouse => saved.unwrap_or("default"),
+        Engine::Oracle => saved.unwrap_or("FREEPDB1"),
+        Engine::Postgres => saved.unwrap_or(&connection.user),
+        Engine::Mongo if saved.is_none() => {
+            return connection
+                .params
+                .as_deref()
+                .and_then(|uri| rdb_connstore::parse_conn_url(uri).ok())
+                .filter(|url| url.engine == Some(Engine::Mongo))
+                .and_then(|url| url.database)
+                .filter(|name| valid_name(name))
+                .unwrap_or_default();
+        }
+        _ => saved.unwrap_or(""),
     };
-    if name == name.trim() && !name.contains(',') {
-        name
+    if valid_name(name) {
+        name.to_owned()
+    } else {
+        String::new()
+    }
+}
+
+fn apply_choices(row: &mut McpOption, mut names: Vec<String>) {
+    // Check uniqueness before validation: an unrepresentable sibling is still a choice.
+    names.sort();
+    names.dedup();
+    let unique = names.len() == 1;
+    names.retain(|name| valid_name(name));
+    if unique && names.len() == 1 {
+        row.databases = names[0].as_str().into();
+    }
+    row.choices = ModelRc::from(
+        names
+            .iter()
+            .map(|name| slint::SharedString::from(name.as_str()))
+            .collect::<Vec<_>>()
+            .as_slice(),
+    );
+    row.discovery = if names.is_empty() {
+        "No selectable databases found. Enter a database name."
     } else {
         ""
     }
+    .into();
 }
 
 fn refresh_selection(w: &MainWindow, rows: &ModelRc<McpOption>) {
@@ -76,7 +118,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
                 .into(),
                 databases: saved_database(c).into(),
                 environment: c.env_tag.as_str().to_ascii_lowercase().into(),
-                selected: false,
+                ..Default::default()
             })
             .collect();
         let clients: Vec<_> = harnesses()
@@ -97,11 +139,62 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         w.set_mcp_missing_database(false);
     });
     let weak = window.as_weak();
+    let store = state.store.clone();
+    let rt = state.rt.clone();
     window.on_pick_mcp_connection(move |i, value| {
         let Some(w) = weak.upgrade() else { return };
         let rows = w.get_mcp_connections();
         pick(&rows, i, value);
         refresh_selection(&w, &rows);
+        if !value {
+            return;
+        }
+        for (index, mut row) in rows.iter().enumerate() {
+            if !row.selected
+                || !row.databases.is_empty()
+                || !row.discovery.is_empty()
+                || row.choices.row_count() > 0
+            {
+                continue;
+            }
+            let store = store.borrow();
+            let Some(connection) = store.get(row.key.as_str()) else {
+                continue;
+            };
+            let engine = connection.engine;
+            let Ok(cfg) = store.conn_config_for(row.key.as_str()) else {
+                row.discovery = "Could not read connection settings. Enter a database name.".into();
+                rows.set_row_data(index, row);
+                continue;
+            };
+            row.discovery = "Finding databases…".into();
+            rows.set_row_data(index, row);
+            let task = rt.spawn(async move {
+                rdb_runtime::AnyDriver::connect(engine, &cfg)
+                    .await?
+                    .list_databases()
+                    .await
+            });
+            let rows = rows.clone();
+            let weak = w.as_weak();
+            slint::spawn_local(async move {
+                let result = task.await;
+                let Some(w) = weak.upgrade() else { return };
+                let Some(mut row) = rows.row_data(index) else {
+                    return;
+                };
+                if row.discovery != "Finding databases…" {
+                    return;
+                }
+                match result {
+                    Ok(Ok(names)) => apply_choices(&mut row, names),
+                    _ => row.discovery = "Could not list databases. Enter a database name.".into(),
+                }
+                rows.set_row_data(index, row);
+                refresh_selection(&w, &w.get_mcp_connections());
+            })
+            .expect("MCP selection runs on the UI thread");
+        }
     });
     let weak = window.as_weak();
     window.on_edit_mcp_databases(move |i, value| {
@@ -109,6 +202,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         let rows = w.get_mcp_selected_connections();
         if let Some(mut row) = rows.row_data(i as usize) {
             row.databases = value;
+            row.discovery = Default::default();
             rows.set_row_data(i as usize, row);
             refresh_selection(&w, &w.get_mcp_connections());
         }
@@ -331,6 +425,59 @@ fn link_cli(cli: &std::path::Path, bin: &std::path::Path) -> std::io::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prefills_the_saved_target_or_engine_default() {
+        for (engine, fallback) in [
+            (Engine::Postgres, "demo_user"),
+            (Engine::MySql, ""),
+            (Engine::MariaDb, ""),
+            (Engine::Mongo, ""),
+            (Engine::Sqlite, "main"),
+            (Engine::Redis, "0"),
+            (Engine::Valkey, "0"),
+            (Engine::Cassandra, ""),
+            (Engine::Mssql, ""),
+            (Engine::Oracle, "FREEPDB1"),
+            (Engine::Clickhouse, "default"),
+        ] {
+            let mut c = SavedConnection::new("Example", engine, "", 0, "demo_user");
+            assert_eq!(saved_database(&c), fallback, "{engine:?}");
+            c.database = Some("example".into());
+            assert_eq!(
+                saved_database(&c),
+                if engine == Engine::Sqlite {
+                    "main"
+                } else {
+                    "example"
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn mongo_uri_uses_database_path_and_ignores_auth_source() {
+        let mut c = SavedConnection::new("Example", Engine::Mongo, "", 0, "");
+        c.params = Some("mongodb+srv://example.invalid/demo?authSource=admin".into());
+        assert_eq!(saved_database(&c), "demo");
+        c.params = Some("mongodb://example.invalid/?authSource=admin".into());
+        assert_eq!(saved_database(&c), "");
+    }
+
+    #[test]
+    fn only_one_unambiguous_discovery_prefills_the_scope() {
+        for (names, expected) in [
+            (vec!["demo", "demo"], "demo"),
+            (vec!["demo", "sample"], ""),
+            (vec!["demo", "one,two"], ""),
+            (vec!["one,two"], ""),
+            (vec![], ""),
+        ] {
+            let mut row = McpOption::default();
+            apply_choices(&mut row, names.into_iter().map(String::from).collect());
+            assert_eq!(row.databases.as_str(), expected);
+        }
+    }
 
     #[test]
     fn comma_in_saved_name_never_expands_permissions() {

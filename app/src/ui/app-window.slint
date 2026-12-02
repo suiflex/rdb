@@ -4077,6 +4077,14 @@ callback create-table-commit();
                     for row[i] in root.mcp-selected-connections: VerticalLayout {
                         spacing: Tokens.sp1;
                         Text { text: row.label; color: Tokens.text; font-size: Tokens.font-sm; wrap: word-wrap; }
+                        if row.discovery != "": Text {
+                            text: row.discovery; color: Tokens.text-dim; font-size: Tokens.font-sm; wrap: word-wrap;
+                        }
+                        if row.choices.length > 1 || (row.choices.length == 1 && row.databases == ""): SelectBox {
+                            model: row.choices;
+                            current-value: "Choose a database…";
+                            selected(value) => { root.edit-mcp-databases(i, value); }
+                        }
                         AppTextField {
                             text: row.databases;
                             label: "Allowed databases, separated by commas";
