@@ -880,8 +880,8 @@ callback create-table-commit();
     property <bool> mcp-project-supported: root.mcp-harness-count > 0 && root.mcp-global-only == "";
     in property <[McpOption]> mcp-connections;
     in property <int> mcp-connection-count;
-    in-out property <string> mcp-databases;
-    in-out property <bool> mcp-databases-edited;
+    in property <bool> mcp-missing-database;
+    callback edit-mcp-databases(int, string);
     in-out property <string> mcp-status;
     in property <bool> mcp-warning;
     in-out property <bool> mcp-registering;
@@ -4073,14 +4073,15 @@ callback create-table-commit();
                         label: "Saved connections"; options: root.mcp-connections; count: root.mcp-connection-count;
                         pick(i, value) => { root.pick-mcp-connection(i, value); }
                     }
-                    VerticalLayout {
+                    for row[i] in root.mcp-connections: VerticalLayout {
+                        visible: row.selected;
                         spacing: Tokens.sp1;
-                        Text { text: "Allowed databases for all selected connections"; color: Tokens.text; font-size: Tokens.font-sm; }
+                        Text { text: row.label; color: Tokens.text; font-size: Tokens.font-sm; wrap: word-wrap; }
                         AppTextField {
-                            text <=> root.mcp-databases;
-                            label: "Database names, separated by commas";
+                            text: row.databases;
+                            label: "Allowed databases, separated by commas";
                             height: 36px;
-                            edited(value) => { root.mcp-databases-edited = value != ""; }
+                            edited(value) => { root.edit-mcp-databases(i, value); }
                         }
                     }
                     McpPicker {
@@ -4089,7 +4090,7 @@ callback create-table-commit();
                     }
                     VerticalLayout {
                         spacing: Tokens.sp1;
-                        Text { text: "MCP server name"; color: Tokens.text; font-size: Tokens.font-sm; }
+                        Text { text: "MCP server name prefix"; color: Tokens.text; font-size: Tokens.font-sm; }
                         FormField { text <=> settings-panel.server-name; placeholder: "Server name"; height: 36px; }
                     }
                     ChoiceRow {
@@ -4199,7 +4200,7 @@ callback create-table-commit();
                 Rectangle { height: 1px; background: Tokens.border; }
                 property <string> missing: root.mcp-connection-count == 0 ? "Select a saved connection."
                     : root.mcp-harness-count == 0 ? "Select an agent harness."
-                    : root.mcp-databases == "" ? "Enter a database name in Allowed databases for the selected connections."
+                    : root.mcp-missing-database ? "Enter allowed databases for each selected connection."
                     : settings-panel.server-name == "" ? "Enter an MCP server name."
                     : settings-panel.project-scope && !root.mcp-project-supported ? "Choose Global or deselect these harnesses: " + root.mcp-global-only
                     : settings-panel.project-scope && settings-panel.project-folder == "" ? "Choose a project folder." : "";

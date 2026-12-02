@@ -64,8 +64,12 @@ struct McpScope {
 
 impl McpScope {
     fn from_environment() -> Result<Self, String> {
+        let connection_ids = parse_allowlist("RDB_MCP_SCOPE_CONNECTION_IDS")?;
+        if connection_ids.len() > 1 {
+            return Err("Combined MCP entries are no longer supported. Register one server per connection in Settings → MCP.".into());
+        }
         Ok(Self {
-            connection_ids: parse_allowlist("RDB_MCP_SCOPE_CONNECTION_IDS")?,
+            connection_ids,
             databases: parse_allowlist("RDB_MCP_SCOPE_DATABASES")?,
         })
     }
@@ -143,7 +147,9 @@ impl RdbMcpServer {
 
 #[tool_router]
 impl RdbMcpServer {
-    #[tool(description = "List only connections allowed by RDB_MCP_SCOPE_CONNECTION_IDS.")]
+    #[tool(
+        description = "List the scoped connection. allowed_databases is the configured permission list, not a catalog of verified databases."
+    )]
     async fn rdb_list_connections(&self) -> CallToolResult {
         let scope = match McpScope::from_environment() {
             Ok(scope) => scope,

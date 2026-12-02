@@ -1,5 +1,7 @@
 use kurir::ServerSpec;
-pub use kurir::{register, Error as RegistrationError, Harness, RegistrationOptions, Scope};
+pub use kurir::{
+    register, unregister, Error as RegistrationError, Harness, RegistrationOptions, Scope,
+};
 
 pub fn harnesses() -> impl Iterator<Item = Harness> {
     Harness::ALL.into_iter().filter(|h| !h.is_snippet_only())
@@ -21,6 +23,39 @@ pub fn supports_project(harness: Harness) -> bool {
     )
 }
 
+/// Only offer removal for an RDB entry covering exactly the selected connections.
+pub fn matching_legacy(
+    harness: Harness,
+    path: &std::path::Path,
+    name: &str,
+    selected: &[String],
+) -> Result<bool, RegistrationError> {
+    let root = kurir::jsonc::load_object(path)?;
+    let servers = match harness {
+        Harness::OpenCode => &root["mcp"],
+        Harness::OpenClaw | Harness::Zcode => &root["mcp"]["servers"],
+        Harness::Zed => &root["context_servers"],
+        Harness::Jcode => &root["mcp_servers"],
+        _ => &root["mcpServers"],
+    };
+    let entry = &servers[name];
+    let (command, env) = if harness == Harness::OpenCode {
+        (entry["command"][0].as_str(), &entry["environment"])
+    } else {
+        (entry["command"].as_str(), &entry["env"])
+    };
+    let executable = command
+        .and_then(|c| std::path::Path::new(c).file_name())
+        .and_then(|s| s.to_str());
+    let Some(ids) = env["RDB_MCP_SCOPE_CONNECTION_IDS"].as_str() else {
+        return Ok(false);
+    };
+    let ids = ids.split(',').collect::<std::collections::BTreeSet<_>>();
+    Ok(matches!(executable, Some("rdb-mcp" | "rdb-mcp.exe"))
+        && ids.len() > 1
+        && ids == selected.iter().map(String::as_str).collect())
+}
+
 pub fn build_server_spec(
     harness: Harness,
     server_name: String,
@@ -30,7 +65,7 @@ pub fn build_server_spec(
 ) -> Result<ServerSpec, String> {
     let valid =
         |value: &str| !value.trim().is_empty() && value == value.trim() && !value.contains(',');
-    if connection_ids.is_empty()
+    if connection_ids.len() != 1
         || !connection_ids.iter().all(|id| valid(id))
         || databases.is_empty()
         || !databases.iter().all(|database| valid(database))
@@ -185,23 +220,53 @@ mod tests {
     }
 
     #[test]
-    fn env_and_argument_adapters_preserve_selected_ids() {
+    fn separate_servers_coexist_and_migration_matches_only_the_combined_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = RegistrationOptions {
+            cwd: dir.path().into(),
+            scope: Scope::Project,
+            ..Default::default()
+        };
+        let harness = Harness::ClaudeCode;
+        let ids = ["one".to_string(), "two".to_string()];
+        let mut old =
+            build_server_spec(harness, "rdb".into(), &["one"], &["alpha".into()], true).unwrap();
+        old.env
+            .insert("RDB_MCP_SCOPE_CONNECTION_IDS".into(), ids.join(","));
+        let path = register(harness, &old, &opts).unwrap().target.unwrap();
+        assert!(matching_legacy(harness, &path, "rdb", &ids).unwrap());
+        assert!(!matching_legacy(harness, &path, "rdb", &ids[..1]).unwrap());
+        for (id, database) in [("one", "alpha"), ("two", "beta")] {
+            let spec = build_server_spec(
+                harness,
+                format!("rdb-{id}"),
+                &[id],
+                &[database.into()],
+                false,
+            )
+            .unwrap();
+            register(harness, &spec, &opts).unwrap();
+            assert!(!register(harness, &spec, &opts).unwrap().changed);
+        }
+        unregister(harness, "rdb", &opts).unwrap();
+        let config = kurir::jsonc::load_object(&path).unwrap();
+        let servers = config["mcpServers"].as_object().unwrap();
+        assert_eq!(servers.len(), 2);
+        for (id, database) in [("one", "alpha"), ("two", "beta")] {
+            let env = &servers[&format!("rdb-{id}")]["env"];
+            assert_eq!(env["RDB_MCP_SCOPE_CONNECTION_IDS"], id);
+            assert_eq!(env["RDB_MCP_SCOPE_DATABASES"], database);
+        }
+    }
+
+    #[test]
+    fn env_and_argument_adapters_reject_combined_scopes() {
         for harness in [Harness::Cursor, Harness::ArsyCode] {
-            let spec =
-                build_server_spec(harness, "rdb".into(), &["a", "b"], &["main".into()], false)
-                    .unwrap();
-            if harness == Harness::Cursor {
-                assert_eq!(spec.env["RDB_MCP_SCOPE_CONNECTION_IDS"], "a,b");
-            } else {
-                assert!(spec.args.contains(&"--connection=a,b".to_string()));
+            for ids in [&["a", "b"][..], &["a,b"], &[]] {
+                assert!(
+                    build_server_spec(harness, "rdb".into(), ids, &["main".into()], false).is_err()
+                );
             }
-            assert!(
-                build_server_spec(harness, "rdb".into(), &["a,b"], &["main".into()], false)
-                    .is_err()
-            );
-            assert!(
-                build_server_spec(harness, "rdb".into(), &[], &["main".into()], false).is_err()
-            );
         }
     }
 }
