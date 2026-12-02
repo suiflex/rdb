@@ -15,24 +15,35 @@ fn pick(options: &ModelRc<McpOption>, index: i32, selected: bool) {
     }
 }
 
-fn saved_databases<'a>(connections: impl Iterator<Item = &'a SavedConnection>) -> String {
-    let mut databases = Vec::new();
-    for connection in connections {
-        let name = match connection.engine {
-            Engine::Sqlite => "main",
-            Engine::Redis | Engine::Valkey => connection.database.as_deref().unwrap_or("0"),
-            _ => connection.database.as_deref().unwrap_or(""),
-        };
-        // The MCP allowlist uses commas as separators and trims each value.
-        if !name.is_empty()
-            && name == name.trim()
-            && !name.contains(',')
-            && !databases.contains(&name)
-        {
-            databases.push(name);
-        }
+fn saved_database(connection: &SavedConnection) -> &str {
+    let name = match connection.engine {
+        Engine::Sqlite => "main",
+        Engine::Redis | Engine::Valkey => connection.database.as_deref().unwrap_or("0"),
+        _ => connection.database.as_deref().unwrap_or(""),
+    };
+    if name == name.trim() && !name.contains(',') {
+        name
+    } else {
+        ""
     }
-    databases.join(", ")
+}
+
+fn refresh_selection(w: &MainWindow, rows: &ModelRc<McpOption>) {
+    let selected = rows.iter().filter(|row| row.selected);
+    w.set_mcp_connection_count(selected.count() as i32);
+    w.set_mcp_missing_database(
+        rows.iter()
+            .any(|row| row.selected && row.databases.split(',').any(|s| s.trim().is_empty())),
+    );
+}
+
+fn confirm_on_ui(title: &'static str, question: String) -> bool {
+    let (reply, answer) = std::sync::mpsc::channel();
+    slint::invoke_from_event_loop(move || {
+        let _ = reply.send(confirm(title, &question));
+    })
+    .is_ok()
+        && answer.recv().unwrap_or(false)
 }
 
 fn confirm(title: &str, description: &str) -> bool {
@@ -56,12 +67,15 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
             .map(|c| McpOption {
                 key: c.id.clone().into(),
                 label: format!(
-                    "{} — {} ({})",
+                    "{} — {} · {} ({})",
                     c.name,
                     c.engine.display(),
+                    c.env_tag.as_str(),
                     c.id.split('-').next().unwrap_or(&c.id)
                 )
                 .into(),
+                databases: saved_database(c).into(),
+                environment: c.env_tag.as_str().to_ascii_lowercase().into(),
                 selected: false,
             })
             .collect();
@@ -69,7 +83,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
             .map(|h| McpOption {
                 key: h.id().into(),
                 label: h.id().into(),
-                selected: false,
+                ..Default::default()
             })
             .collect();
         w.set_mcp_connections(ModelRc::from(rows.as_slice()));
@@ -77,27 +91,23 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         w.set_mcp_connection_count(0);
         w.set_mcp_harness_count(0);
         w.set_mcp_global_only(Default::default());
-        w.set_mcp_databases_edited(false);
-        w.set_mcp_databases(Default::default());
+        w.set_mcp_missing_database(false);
     });
-    let store = state.store.clone();
     let weak = window.as_weak();
     window.on_pick_mcp_connection(move |i, value| {
         let Some(w) = weak.upgrade() else { return };
         let rows = w.get_mcp_connections();
         pick(&rows, i, value);
-        let selected: Vec<_> = rows.iter().filter(|r| r.selected).collect();
-        w.set_mcp_connection_count(selected.len() as i32);
-        if selected.is_empty() {
-            w.set_mcp_databases_edited(false);
-        }
-        if !w.get_mcp_databases_edited() {
-            let store = store.borrow();
-            let connections = store
-                .list()
-                .iter()
-                .filter(|c| selected.iter().any(|row| row.key == c.id.as_str()));
-            w.set_mcp_databases(saved_databases(connections).into());
+        refresh_selection(&w, &rows);
+    });
+    let weak = window.as_weak();
+    window.on_edit_mcp_databases(move |i, value| {
+        let Some(w) = weak.upgrade() else { return };
+        let rows = w.get_mcp_connections();
+        if let Some(mut row) = rows.row_data(i as usize) {
+            row.databases = value;
+            rows.set_row_data(i as usize, row);
+            refresh_selection(&w, &rows);
         }
     });
     let weak = window.as_weak();
@@ -168,31 +178,31 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
             options.scope = Scope::Project;
             options.cwd = dir.to_owned();
         }
-        let databases: Vec<_> = w
-            .get_mcp_databases()
-            .split(',')
-            .map(|s| s.trim().to_owned())
-            .collect();
+        let prefix = name.trim().to_owned();
         let mut registrations = Vec::new();
-        for harness in clients {
-            match build_server_spec(harness, name.trim().to_owned(), &ids, &databases, writes) {
-                Ok(spec) => registrations.push((harness, spec)),
-                Err(e) => {
-                    w.set_mcp_status(format!("Warning: {e}").into());
-                    return;
+        let mut details = Vec::new();
+        let targets = clients.iter().map(|h| h.id()).collect::<Vec<_>>().join(", ");
+        for row in &rows {
+            let server = format!("{prefix}-{}-{}", row.environment, row.key);
+            let databases = row.databases.split(',').map(|s| s.trim().to_owned()).collect::<Vec<_>>();
+            details.push(format!("{server}\n{} → {}", row.label, databases.join(", ")));
+            for &harness in &clients {
+                match build_server_spec(harness, server.clone(), &[row.key.as_str()], &databases, writes) {
+                    Ok(spec) => registrations.push((harness, spec)),
+                    Err(e) => {
+                        w.set_mcp_status(format!("Warning: {e}").into());
+                        return;
+                    }
                 }
             }
         }
+        let selected_ids = ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
         w.set_mcp_warning(false);
         w.set_mcp_registering(true);
-        let targets = registrations.iter().map(|(h, _)| h.id()).collect::<Vec<_>>().join(", ");
         let scope = if project { folder.as_str() } else { "Current user" };
         let access = if writes { "Read and write" } else { "Read only" };
-        let summary = format!(
-            "Server: {}\nHarnesses: {targets}\nScope: {scope}\nConnections: {}\nDatabases: {}\nAccess: {access}",
-            name.trim(), rows.iter().map(|r| r.label.as_str()).collect::<Vec<_>>().join(", "), databases.join(", ")
-        );
-        if !confirm("Register this MCP server?", &summary) {
+        let summary = format!("Harnesses: {targets}\nScope: {scope}\nAccess: {access}\n\n{}", details.join("\n\n"));
+        if !confirm("Register these MCP entries?", &summary) {
             w.set_mcp_registering(false);
             w.set_mcp_status("Registration canceled.".into());
             return;
@@ -202,28 +212,54 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         rt.spawn_blocking(move || {
             let mut failed = false;
             let mut messages = Vec::new();
+            let mut incomplete = Vec::new();
+            let mut files = Vec::new();
             for (harness, spec) in registrations {
                 let mut result = register(harness, &spec, &options);
                 if matches!(result, Err(RegistrationError::Conflict { .. })) {
                     let question = format!("{} already has a different configuration for {}. Replace it with the settings below?\n\n{summary}", harness.id(), spec.name);
-                    let (reply, answer) = std::sync::mpsc::channel();
-                    if slint::invoke_from_event_loop(move || {
-                        let _ = reply.send(confirm("Replace existing MCP configuration?", &question));
-                    }).is_err() {
-                        return;
-                    }
-                    if !answer.recv().unwrap_or(false) {
+                    if !confirm_on_ui("Replace existing MCP configuration?", question) {
+                        incomplete.push(harness);
                         messages.push(format!("{}: kept existing configuration and permissions.", harness.id()));
                         continue;
                     }
                     let replacement = RegistrationOptions { force: true, ..options.clone() };
                     result = register(harness, &spec, &replacement);
                 }
+                if let Ok(result) = &result {
+                    if let Some(path) = &result.target {
+                        let target = (harness, path.clone());
+                        if !files.contains(&target) { files.push(target); }
+                    }
+                } else { incomplete.push(harness); }
                 failed |= result.is_err();
                 messages.push(match result {
                     Ok(result) => format!("{}: {} ({})", harness.id(), result.action, result.name),
-                    Err(error) => format!("Warning: {} registration failed. {error}", harness.id()),
+                    Err(error) => format!("Warning: {} could not register {}. {error}", harness.id(), spec.name),
                 });
+            }
+            if selected_ids.len() > 1 && clients.iter().any(|h| h.is_delegated()) {
+                messages.push(format!("For CLI-managed harnesses, remove any old combined entry named {prefix} through the harness."));
+            }
+            for (harness, path) in files {
+                if incomplete.contains(&harness) { continue; }
+                let migrate = || -> Result<String, RegistrationError> {
+                    if !rdb_cli::matching_legacy(harness, &path, &prefix, &selected_ids)? { return Ok(String::new()); }
+                    let question = format!("The separate entries are ready in {}. Remove the old combined entry {prefix} from {}?", harness.id(), path.display());
+                    if !confirm_on_ui("Remove combined MCP entry?", question) {
+                        return Ok(format!("{}: kept old combined entry {prefix}. Restart the harness to reload its servers.", harness.id()));
+                    }
+                    if rdb_cli::matching_legacy(harness, &path, &prefix, &selected_ids)? {
+                        rdb_cli::unregister(harness, &prefix, &options)?;
+                        return Ok(format!("{}: removed combined entry {prefix}.", harness.id()));
+                    }
+                    Ok("Old entry changed during review. Check the harness configuration.".into())
+                };
+                match migrate() {
+                    Ok(message) if !message.is_empty() => messages.push(message),
+                    Err(e) => { failed = true; messages.push(format!("Warning: {e}")); }
+                    _ => {}
+                }
             }
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(w) = weak.upgrade() {
@@ -294,24 +330,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn multiple_connections_prefill_distinct_saved_databases() {
-        let rows = [
-            (Engine::Postgres, Some("catalog")),
-            (Engine::Mongo, Some("events")),
-            (Engine::Postgres, Some("catalog")),
-            (Engine::Sqlite, Some("/sample.db")),
-            (Engine::Valkey, None),
-            (Engine::Mongo, None),
-            (Engine::Postgres, Some("a,b")),
-        ]
-        .map(|(engine, database)| {
-            let mut connection = SavedConnection::new("Example", engine, "", 0, "");
-            connection.database = database.map(str::to_owned);
-            connection
-        });
-        assert_eq!(saved_databases(rows.iter()), "catalog, events, main, 0");
-        assert_eq!(saved_databases(rows[..1].iter()), "catalog");
-        assert_eq!(saved_databases(rows[5..].iter()), "");
+    fn comma_in_saved_name_never_expands_permissions() {
+        let mut c = SavedConnection::new("Example", Engine::Mongo, "", 0, "");
+        c.database = Some("one,two".into());
+        assert_eq!(saved_database(&c), "");
     }
 
     #[test]
@@ -321,7 +343,7 @@ mod tests {
             .map(|key| McpOption {
                 key: key.into(),
                 label: key.into(),
-                selected: false,
+                ..Default::default()
             })
             .collect();
         let model = ModelRc::from(rows.as_slice());
