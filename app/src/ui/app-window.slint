@@ -14,7 +14,7 @@ import {
 export { Shortcut }
 import { NavCluster } from "nav-cluster.slint";
 import { AgentPanel } from "agent-panel.slint";
-import { McpPicker, McpOption } from "mcp-picker.slint";
+import { McpPicker, McpOption, DatabaseChecks } from "mcp-picker.slint";
 import { AgentSettings } from "agent-settings.slint";
 import { ConnPicker } from "picker.slint";
 import { WorkArea } from "workarea.slint";
@@ -882,6 +882,8 @@ callback create-table-commit();
     in property <[McpOption]> mcp-selected-connections;
     in property <int> mcp-connection-count;
     in property <bool> mcp-missing-database;
+    callback set-mcp-all-databases(int, bool);
+    callback pick-mcp-database(int, int, bool);
     callback edit-mcp-databases(int, string);
     in-out property <string> mcp-status;
     in property <bool> mcp-warning;
@@ -4077,15 +4079,24 @@ callback create-table-commit();
                     for row[i] in root.mcp-selected-connections: VerticalLayout {
                         spacing: Tokens.sp1;
                         Text { text: row.label; color: Tokens.text; font-size: Tokens.font-sm; wrap: word-wrap; }
+                        ChoiceRow {
+                            label: "Database access";
+                            option-a: "All databases"; option-b: "Choose";
+                            index: row.all-databases ? 0 : 1;
+                            chosen(mode) => { root.set-mcp-all-databases(i, mode == 0); }
+                        }
                         if row.discovery != "": Text {
                             text: row.discovery; color: Tokens.text-dim; font-size: Tokens.font-sm; wrap: word-wrap;
                         }
-                        if row.choices.length > 1 || (row.choices.length == 1 && row.databases == ""): SelectBox {
-                            model: row.choices;
-                            current-value: "Choose a database…";
-                            selected(value) => { root.edit-mcp-databases(i, value); }
+                        if row.all-databases && row.choices.length > 0: Text {
+                            text: row.choices.length + " databases in this registration";
+                            color: Tokens.text-dim; font-size: Tokens.font-sm;
                         }
-                        AppTextField {
+                        if !row.all-databases && row.choices.length > 0: DatabaseChecks {
+                            choices: row.choices;
+                            pick(j, checked) => { root.pick-mcp-database(i, j, checked); }
+                        }
+                        if !row.all-databases && row.choices.length == 0 && row.discovery != "Finding databases…": AppTextField {
                             text: row.databases;
                             label: "Allowed databases, separated by commas";
                             height: 36px;
@@ -4208,7 +4219,7 @@ callback create-table-commit();
                 Rectangle { height: 1px; background: Tokens.border; }
                 property <string> missing: root.mcp-connection-count == 0 ? "Select a saved connection."
                     : root.mcp-harness-count == 0 ? "Select an agent harness."
-                    : root.mcp-missing-database ? "Enter allowed databases for each selected connection."
+                    : root.mcp-missing-database ? "Each connection needs at least one database."
                     : settings-panel.server-name == "" ? "Enter an MCP server name."
                     : settings-panel.project-scope && !root.mcp-project-supported ? "Choose Global or deselect these harnesses: " + root.mcp-global-only
                     : settings-panel.project-scope && settings-panel.project-folder == "" ? "Choose a project folder." : "";
