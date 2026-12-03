@@ -15,6 +15,55 @@ fn pick(options: &ModelRc<McpOption>, index: i32, selected: bool) {
     }
 }
 
+fn server_suffixes(connections: &[SavedConnection]) -> Vec<String> {
+    use std::collections::{HashMap, HashSet};
+    let bases: Vec<_> = connections
+        .iter()
+        .map(|c| {
+            let mut slug = c
+                .name
+                .split(|ch: char| !ch.is_ascii_alphanumeric())
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join("-")
+                .to_ascii_lowercase();
+            if slug.is_empty() {
+                slug = c.engine.key().into();
+            }
+            if c.env_tag.as_str() != "None" {
+                slug.push('-');
+                slug.push_str(&c.env_tag.as_str().to_ascii_lowercase());
+            }
+            slug
+        })
+        .collect();
+    let mut counts = HashMap::new();
+    for base in &bases {
+        *counts.entry(base).or_insert(0) += 1;
+    }
+    let mut reserved: HashSet<_> = bases.iter().cloned().collect();
+    let mut names = bases.clone();
+    let mut indices: Vec<_> = (0..connections.len()).collect();
+    indices.sort_by_key(|&i| &connections[i].id);
+    for i in indices {
+        if counts[&bases[i]] == 1 {
+            continue;
+        }
+        let id = &connections[i].id;
+        let mut suffix: String = id.chars().take(8).collect();
+        let mut rest = id.chars().skip(8).filter(char::is_ascii_alphanumeric);
+        loop {
+            let candidate = format!("{}-{suffix}", bases[i]);
+            if reserved.insert(candidate.clone()) {
+                names[i] = candidate;
+                break;
+            }
+            suffix.push(rest.next().unwrap_or('0'));
+        }
+    }
+    names
+}
+
 fn valid_name(name: &str) -> bool {
     !name.is_empty() && name == name.trim() && !name.contains(',')
 }
@@ -86,6 +135,16 @@ fn database_scope(row: &McpOption) -> Vec<String> {
 }
 
 fn refresh_selection(w: &MainWindow, rows: &ModelRc<McpOption>) {
+    for (i, mut row) in rows.iter().enumerate().filter(|(_, row)| row.selected) {
+        let count = database_scope(&row)
+            .iter()
+            .filter(|s| !s.is_empty())
+            .count() as i32;
+        if row.scope_count != count {
+            row.scope_count = count;
+            rows.set_row_data(i, row);
+        }
+    }
     let selected = rows.iter().filter(|row| row.selected);
     w.set_mcp_connection_count(selected.count() as i32);
     w.set_mcp_missing_database(rows.iter().any(|row| {
@@ -119,11 +178,14 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
     let weak = window.as_weak();
     window.on_load_mcp_connections(move || {
         let Some(w) = weak.upgrade() else { return };
-        let rows: Vec<_> = store
-            .borrow()
-            .list()
+        let store = store.borrow();
+        let connections = store.list();
+        let rows: Vec<_> = connections
             .iter()
-            .map(|c| McpOption {
+            .zip(server_suffixes(connections))
+            .map(|(c, suffix)| McpOption {
+                server_suffix: suffix.into(),
+                connection_name: c.name.clone().into(),
                 key: c.id.clone().into(),
                 label: format!(
                     "{} — {} · {} ({})",
@@ -321,10 +383,12 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         }
         let prefix = name.trim().to_owned();
         let mut registrations = Vec::new();
+        let mut previous = Vec::new();
         let mut details = Vec::new();
         let targets = clients.iter().map(|h| h.id()).collect::<Vec<_>>().join(", ");
         for row in &rows {
-            let server = format!("{prefix}-{}-{}", row.environment, row.key);
+            let server = format!("{prefix}-{}", row.server_suffix);
+            previous.push((format!("{prefix}-{}-{}", row.environment, row.key), vec![row.key.to_string()]));
             let databases = database_scope(row);
             details.push(format!("{server}\n{} → {}", row.label, databases.join(", ")));
             for &harness in &clients {
@@ -337,7 +401,8 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
                 }
             }
         }
-        let selected_ids = ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        if ids.len() > 1 { previous.push((prefix.clone(), ids.iter().map(|id| id.to_string()).collect())); }
+        previous.retain(|(old, _)| !registrations.iter().any(|(_, spec)| &spec.name == old));
         w.set_mcp_warning(false);
         w.set_mcp_registering(true);
         let scope = if project { folder.as_str() } else { "Current user" };
@@ -379,27 +444,26 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
                     Err(error) => format!("Warning: {} could not register {}. {error}", harness.id(), spec.name),
                 });
             }
-            if selected_ids.len() > 1 && clients.iter().any(|h| h.is_delegated()) {
-                messages.push(format!("For CLI-managed harnesses, remove any old combined entry named {prefix} through the harness."));
+            if clients.iter().any(|h| h.is_delegated()) {
+                messages.push("For CLI-managed harnesses, review and remove previous server names through the harness.".into());
             }
             for (harness, path) in files {
                 if incomplete.contains(&harness) { continue; }
-                let migrate = || -> Result<String, RegistrationError> {
-                    if !rdb_cli::matching_legacy(harness, &path, &prefix, &selected_ids)? { return Ok(String::new()); }
-                    let question = format!("The separate entries are ready in {}. Remove the old combined entry {prefix} from {}?", harness.id(), path.display());
-                    if !confirm_on_ui("Remove combined MCP entry?", question) {
-                        return Ok(format!("{}: kept old combined entry {prefix}. Restart the harness to reload its servers.", harness.id()));
-                    }
-                    if rdb_cli::matching_legacy(harness, &path, &prefix, &selected_ids)? {
-                        rdb_cli::unregister(harness, &prefix, &options)?;
-                        return Ok(format!("{}: removed combined entry {prefix}.", harness.id()));
-                    }
-                    Ok("Old entry changed during review. Check the harness configuration.".into())
-                };
-                match migrate() {
-                    Ok(message) if !message.is_empty() => messages.push(message),
-                    Err(e) => { failed = true; messages.push(format!("Warning: {e}")); }
-                    _ => {}
+                for (old_name, ids) in &previous {
+                    let mut migrate = || -> Result<(), RegistrationError> {
+                        if !rdb_cli::matching_legacy(harness, &path, old_name, ids)? { return Ok(()); }
+                        let question = format!("The new entries are ready in {}. Remove the previous entry {old_name} from {}?", harness.id(), path.display());
+                        if !confirm_on_ui("Remove previous MCP entry?", question) {
+                            messages.push(format!("{}: kept {old_name}.", harness.id()));
+                        } else if rdb_cli::matching_legacy(harness, &path, old_name, ids)? {
+                            rdb_cli::unregister(harness, old_name, &options)?;
+                            messages.push(format!("{}: removed {old_name}.", harness.id()));
+                        } else {
+                            messages.push(format!("{}: {old_name} changed during review.", harness.id()));
+                        }
+                        Ok(())
+                    };
+                    if let Err(e) = migrate() { failed = true; messages.push(format!("Warning: {e}")); }
                 }
             }
             let _ = slint::invoke_from_event_loop(move || {
@@ -469,6 +533,24 @@ fn link_cli(cli: &std::path::Path, bin: &std::path::Path) -> std::io::Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connection_names_are_readable_and_collisions_are_unique() {
+        let mut c = SavedConnection::new("Sample Store", Engine::Mongo, "", 0, "");
+        c.env_tag = rdb_connstore::EnvTag::Staging;
+        c.id = "12345678-a".into();
+        assert_eq!(server_suffixes(&[c.clone()]), ["sample-store-staging"]);
+        let mut other = c.clone();
+        other.name = "Sample_Store".into();
+        other.id = "12345678-b".into();
+        let names = server_suffixes(&[c.clone(), other.clone()]);
+        assert_ne!(names[0], names[1]);
+        assert_eq!(names[0], "sample-store-staging-12345678");
+        assert_eq!(
+            server_suffixes(&[other, c]),
+            [names[1].clone(), names[0].clone()]
+        );
+    }
 
     #[test]
     fn prefills_the_saved_target_or_engine_default() {

@@ -14,7 +14,7 @@ import {
 export { Shortcut }
 import { NavCluster } from "nav-cluster.slint";
 import { AgentPanel } from "agent-panel.slint";
-import { McpPicker, McpOption, DatabaseChecks } from "mcp-picker.slint";
+import { McpPicker, McpOption, DatabaseChecks, ConnectionHeader } from "mcp-picker.slint";
 import { AgentSettings } from "agent-settings.slint";
 import { ConnPicker } from "picker.slint";
 import { WorkArea } from "workarea.slint";
@@ -4059,6 +4059,7 @@ callback create-table-commit();
                 }
 
                 if root.settings-tab == 4: mcp-form := VerticalLayout {
+                    property <string> expanded-connection;
                     spacing: Tokens.sp4;
                     init => {
                         settings-panel.project-scope = false;
@@ -4078,29 +4079,42 @@ callback create-table-commit();
                     }
                     for row[i] in root.mcp-selected-connections: VerticalLayout {
                         spacing: Tokens.sp1;
-                        Text { text: row.label; color: Tokens.text; font-size: Tokens.font-sm; wrap: word-wrap; }
-                        ChoiceRow {
-                            label: "Database access";
-                            option-a: "All databases"; option-b: "Choose";
-                            index: row.all-databases ? 0 : 1;
-                            chosen(mode) => { root.set-mcp-all-databases(i, mode == 0); }
+                        ConnectionHeader {
+                            title: row.connection-name;
+                            server-name: settings-panel.server-name + "-" + row.server-suffix;
+                            summary: row.discovery == "Finding databases…" ? "Finding…"
+                                : row.scope-count == 0 ? "Select databases"
+                                : row.all-databases ? "All (" + row.scope-count + ")" : row.scope-count + " selected";
+                            expanded: mcp-form.expanded-connection == row.key;
+                            clicked => { mcp-form.expanded-connection = self.expanded ? "" : row.key; }
                         }
-                        if row.discovery != "": Text {
-                            text: row.discovery; color: Tokens.text-dim; font-size: Tokens.font-sm; wrap: word-wrap;
-                        }
-                        if row.all-databases && row.choices.length > 0: Text {
-                            text: row.choices.length + " databases in this registration";
-                            color: Tokens.text-dim; font-size: Tokens.font-sm;
-                        }
-                        if !row.all-databases && row.choices.length > 0: DatabaseChecks {
-                            choices: row.choices;
-                            pick(j, checked) => { root.pick-mcp-database(i, j, checked); }
-                        }
-                        if !row.all-databases && row.choices.length == 0 && row.discovery != "Finding databases…": AppTextField {
-                            text: row.databases;
-                            label: "Allowed databases, separated by commas";
-                            height: 36px;
-                            edited(value) => { root.edit-mcp-databases(i, value); }
+                        if mcp-form.expanded-connection == row.key: VerticalLayout {
+                            padding-left: Tokens.sp3;
+                            padding-right: Tokens.sp3;
+                            spacing: Tokens.sp2;
+                            ChoiceRow {
+                                label: "Database access";
+                                option-a: "All databases"; option-b: "Choose";
+                                index: row.all-databases ? 0 : 1;
+                                chosen(mode) => { root.set-mcp-all-databases(i, mode == 0); }
+                            }
+                            if row.discovery != "": Text {
+                                text: row.discovery; color: Tokens.text-dim; font-size: Tokens.font-sm; wrap: word-wrap;
+                            }
+                            if row.all-databases && row.choices.length > 0: Text {
+                                text: row.choices.length + " databases in this registration";
+                                color: Tokens.text-dim; font-size: Tokens.font-sm;
+                            }
+                            if !row.all-databases && row.choices.length > 0: DatabaseChecks {
+                                choices: row.choices;
+                                pick(j, checked) => { root.pick-mcp-database(i, j, checked); }
+                            }
+                            if !row.all-databases && row.choices.length == 0 && row.discovery != "Finding databases…": AppTextField {
+                                text: row.databases;
+                                label: "Allowed databases, separated by commas";
+                                height: 36px;
+                                edited(value) => { root.edit-mcp-databases(i, value); }
+                            }
                         }
                     }
                     McpPicker {
