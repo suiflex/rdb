@@ -47,36 +47,53 @@ fn saved_database(connection: &SavedConnection) -> String {
 }
 
 fn apply_choices(row: &mut McpOption, mut names: Vec<String>) {
-    // Check uniqueness before validation: an unrepresentable sibling is still a choice.
     names.sort();
     names.dedup();
-    let unique = names.len() == 1;
-    names.retain(|name| valid_name(name));
-    if unique && names.len() == 1 {
-        row.databases = names[0].as_str().into();
-    }
-    row.choices = ModelRc::from(
-        names
-            .iter()
-            .map(|name| slint::SharedString::from(name.as_str()))
-            .collect::<Vec<_>>()
-            .as_slice(),
-    );
-    row.discovery = if names.is_empty() {
-        "No selectable databases found. Enter a database name."
+    let skipped = names.iter().any(|name| !valid_name(name));
+    let choices: Vec<_> = names
+        .into_iter()
+        .filter(|name| valid_name(name))
+        .map(|name| crate::DatabaseChoice {
+            selected: name == row.databases.as_str(),
+            name: name.into(),
+        })
+        .collect();
+    row.discovery = if choices.is_empty() {
+        "No selectable databases found. Use Choose to enter names."
+    } else if skipped {
+        "Some names cannot be represented in the MCP configuration and were excluded."
     } else {
         ""
     }
     .into();
+    row.choices = ModelRc::from(choices.as_slice());
+}
+
+fn database_scope(row: &McpOption) -> Vec<String> {
+    if !row.all_databases && row.choices.row_count() == 0 && row.discovery != "Finding databases…"
+    {
+        return row
+            .databases
+            .split(',')
+            .map(|name| name.trim().to_owned())
+            .collect();
+    }
+    row.choices
+        .iter()
+        .filter(|choice| row.all_databases || choice.selected)
+        .map(|choice| choice.name.to_string())
+        .collect()
 }
 
 fn refresh_selection(w: &MainWindow, rows: &ModelRc<McpOption>) {
     let selected = rows.iter().filter(|row| row.selected);
     w.set_mcp_connection_count(selected.count() as i32);
-    w.set_mcp_missing_database(
-        rows.iter()
-            .any(|row| row.selected && row.databases.split(',').any(|s| s.trim().is_empty())),
-    );
+    w.set_mcp_missing_database(rows.iter().any(|row| {
+        row.selected && {
+            let scope = database_scope(&row);
+            scope.is_empty() || scope.iter().any(String::is_empty)
+        }
+    }));
 }
 
 fn confirm_on_ui(title: &'static str, question: String) -> bool {
@@ -117,6 +134,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
                 )
                 .into(),
                 databases: saved_database(c).into(),
+                all_databases: true,
                 environment: c.env_tag.as_str().to_ascii_lowercase().into(),
                 ..Default::default()
             })
@@ -150,11 +168,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
             return;
         }
         for (index, mut row) in rows.iter().enumerate() {
-            if !row.selected
-                || !row.databases.is_empty()
-                || !row.discovery.is_empty()
-                || row.choices.row_count() > 0
-            {
+            if !row.selected || !row.discovery.is_empty() || row.choices.row_count() > 0 {
                 continue;
             }
             let store = store.borrow();
@@ -162,8 +176,15 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
                 continue;
             };
             let engine = connection.engine;
+            if engine == Engine::Sqlite {
+                apply_choices(&mut row, vec!["main".into()]);
+                rows.set_row_data(index, row);
+                refresh_selection(&w, &rows);
+                continue;
+            }
             let Ok(cfg) = store.conn_config_for(row.key.as_str()) else {
-                row.discovery = "Could not read connection settings. Enter a database name.".into();
+                row.discovery =
+                    "Could not read connection settings. Use Choose to enter names.".into();
                 rows.set_row_data(index, row);
                 continue;
             };
@@ -188,7 +209,10 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
                 }
                 match result {
                     Ok(Ok(names)) => apply_choices(&mut row, names),
-                    _ => row.discovery = "Could not list databases. Enter a database name.".into(),
+                    _ => {
+                        row.discovery =
+                            "Could not list databases. Use Choose to enter names.".into()
+                    }
                 }
                 rows.set_row_data(index, row);
                 refresh_selection(&w, &w.get_mcp_connections());
@@ -197,12 +221,32 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         }
     });
     let weak = window.as_weak();
+    window.on_set_mcp_all_databases(move |i, all| {
+        let Some(w) = weak.upgrade() else { return };
+        let rows = w.get_mcp_selected_connections();
+        if let Some(mut row) = rows.row_data(i as usize) {
+            row.all_databases = all;
+            rows.set_row_data(i as usize, row);
+            refresh_selection(&w, &w.get_mcp_connections());
+        }
+    });
+    let weak = window.as_weak();
+    window.on_pick_mcp_database(move |i, j, selected| {
+        let Some(w) = weak.upgrade() else { return };
+        if let Some(row) = w.get_mcp_selected_connections().row_data(i as usize) {
+            if let Some(mut choice) = row.choices.row_data(j as usize) {
+                choice.selected = selected;
+                row.choices.set_row_data(j as usize, choice);
+                refresh_selection(&w, &w.get_mcp_connections());
+            }
+        }
+    });
+    let weak = window.as_weak();
     window.on_edit_mcp_databases(move |i, value| {
         let Some(w) = weak.upgrade() else { return };
         let rows = w.get_mcp_selected_connections();
         if let Some(mut row) = rows.row_data(i as usize) {
             row.databases = value;
-            row.discovery = Default::default();
             rows.set_row_data(i as usize, row);
             refresh_selection(&w, &w.get_mcp_connections());
         }
@@ -281,7 +325,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
         let targets = clients.iter().map(|h| h.id()).collect::<Vec<_>>().join(", ");
         for row in &rows {
             let server = format!("{prefix}-{}-{}", row.environment, row.key);
-            let databases = row.databases.split(',').map(|s| s.trim().to_owned()).collect::<Vec<_>>();
+            let databases = database_scope(row);
             details.push(format!("{server}\n{} → {}", row.label, databases.join(", ")));
             for &harness in &clients {
                 match build_server_spec(harness, server.clone(), &[row.key.as_str()], &databases, writes) {
@@ -465,18 +509,26 @@ mod tests {
     }
 
     #[test]
-    fn only_one_unambiguous_discovery_prefills_the_scope() {
-        for (names, expected) in [
-            (vec!["demo", "demo"], "demo"),
-            (vec!["demo", "sample"], ""),
-            (vec!["demo", "one,two"], ""),
-            (vec!["one,two"], ""),
-            (vec![], ""),
-        ] {
-            let mut row = McpOption::default();
-            apply_choices(&mut row, names.into_iter().map(String::from).collect());
-            assert_eq!(row.databases.as_str(), expected);
-        }
+    fn all_and_custom_scopes_share_a_fixed_catalog() {
+        let mut row = McpOption {
+            databases: "sample".into(),
+            all_databases: true,
+            ..Default::default()
+        };
+        assert!(database_scope(&row).is_empty());
+        apply_choices(
+            &mut row,
+            ["sample", "demo", "sample", "one,two"]
+                .map(String::from)
+                .to_vec(),
+        );
+        assert_eq!(database_scope(&row), ["demo", "sample"]);
+        row.all_databases = false;
+        assert_eq!(database_scope(&row), ["sample"]);
+        let mut choice = row.choices.row_data(0).unwrap();
+        choice.selected = true;
+        row.choices.set_row_data(0, choice);
+        assert_eq!(database_scope(&row), ["demo", "sample"]);
     }
 
     #[test]
