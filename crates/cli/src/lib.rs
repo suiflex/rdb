@@ -23,7 +23,7 @@ pub fn supports_project(harness: Harness) -> bool {
     )
 }
 
-/// Only offer removal for an RDB entry covering exactly the selected connections.
+/// Every connection in the old RDB entry must have a replacement.
 pub fn matching_legacy(
     harness: Harness,
     path: &std::path::Path,
@@ -51,9 +51,10 @@ pub fn matching_legacy(
         return Ok(false);
     };
     let ids = ids.split(',').collect::<std::collections::BTreeSet<_>>();
+    let selected: std::collections::BTreeSet<_> = selected.iter().map(String::as_str).collect();
     Ok(matches!(executable, Some("rdb-mcp" | "rdb-mcp.exe"))
-        && ids.len() > 1
-        && ids == selected.iter().map(String::as_str).collect())
+        && !ids.contains("")
+        && (ids == selected || (ids.len() > 1 && ids.is_subset(&selected))))
 }
 
 pub fn build_server_spec(
@@ -236,6 +237,9 @@ mod tests {
         let path = register(harness, &old, &opts).unwrap().target.unwrap();
         assert!(matching_legacy(harness, &path, "rdb", &ids).unwrap());
         assert!(!matching_legacy(harness, &path, "rdb", &ids[..1]).unwrap());
+        let mut superset = ids.to_vec();
+        superset.push("three".into());
+        assert!(matching_legacy(harness, &path, "rdb", &superset).unwrap());
         for (id, database) in [("one", "alpha"), ("two", "beta")] {
             let spec = build_server_spec(
                 harness,
@@ -248,6 +252,8 @@ mod tests {
             register(harness, &spec, &opts).unwrap();
             assert!(!register(harness, &spec, &opts).unwrap().changed);
         }
+        assert!(matching_legacy(harness, &path, "rdb-one", &ids[..1]).unwrap());
+        assert!(!matching_legacy(harness, &path, "rdb-one", &ids[1..]).unwrap());
         unregister(harness, "rdb", &opts).unwrap();
         let config = kurir::jsonc::load_object(&path).unwrap();
         let servers = config["mcpServers"].as_object().unwrap();
