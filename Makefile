@@ -26,7 +26,8 @@ be-check: ## Type-check backend crates only
 fe-build: ## Build the rdb UI binary
 	cargo build -p $(FE_PKG)
 
-fe-run: ## Run the rdb UI binary
+fe-run: ## Run the rdb UI with its MCP server available for registration
+	cargo build -p rdb-mcp
 	cargo run -p $(FE_PKG)
 
 fe-run-mock: ## Run the UI with the seeded design-mock data (RDB_MOCK=1)
