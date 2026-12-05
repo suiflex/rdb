@@ -30,31 +30,41 @@ pub fn matching_legacy(
     name: &str,
     selected: &[String],
 ) -> Result<bool, RegistrationError> {
+    Ok(legacy_entries(harness, path)?(name, selected))
+}
+
+/// Read one snapshot per harness when checking a batch of previous registrations.
+pub fn legacy_entries(
+    harness: Harness,
+    path: &std::path::Path,
+) -> Result<impl Fn(&str, &[String]) -> bool, RegistrationError> {
     let root = kurir::jsonc::load_object(path)?;
-    let servers = match harness {
-        Harness::OpenCode => &root["mcp"],
-        Harness::OpenClaw | Harness::Zcode => &root["mcp"]["servers"],
-        Harness::Zed => &root["context_servers"],
-        Harness::Jcode => &root["mcp_servers"],
-        _ => &root["mcpServers"],
-    };
-    let entry = &servers[name];
-    let (command, env) = if harness == Harness::OpenCode {
-        (entry["command"][0].as_str(), &entry["environment"])
-    } else {
-        (entry["command"].as_str(), &entry["env"])
-    };
-    let executable = command
-        .and_then(|c| std::path::Path::new(c).file_name())
-        .and_then(|s| s.to_str());
-    let Some(ids) = env["RDB_MCP_SCOPE_CONNECTION_IDS"].as_str() else {
-        return Ok(false);
-    };
-    let ids = ids.split(',').collect::<std::collections::BTreeSet<_>>();
-    let selected: std::collections::BTreeSet<_> = selected.iter().map(String::as_str).collect();
-    Ok(matches!(executable, Some("rdb-mcp" | "rdb-mcp.exe"))
-        && !ids.contains("")
-        && (ids == selected || (ids.len() > 1 && ids.is_subset(&selected))))
+    Ok(move |name, selected| {
+        let servers = match harness {
+            Harness::OpenCode => &root["mcp"],
+            Harness::OpenClaw | Harness::Zcode => &root["mcp"]["servers"],
+            Harness::Zed => &root["context_servers"],
+            Harness::Jcode => &root["mcp_servers"],
+            _ => &root["mcpServers"],
+        };
+        let entry = &servers[name];
+        let (command, env) = if harness == Harness::OpenCode {
+            (entry["command"][0].as_str(), &entry["environment"])
+        } else {
+            (entry["command"].as_str(), &entry["env"])
+        };
+        let executable = command
+            .and_then(|c| std::path::Path::new(c).file_name())
+            .and_then(|s| s.to_str());
+        let Some(ids) = env["RDB_MCP_SCOPE_CONNECTION_IDS"].as_str() else {
+            return false;
+        };
+        let ids = ids.split(',').collect::<std::collections::BTreeSet<_>>();
+        let selected: std::collections::BTreeSet<_> = selected.iter().map(String::as_str).collect();
+        matches!(executable, Some("rdb-mcp" | "rdb-mcp.exe"))
+            && !ids.contains("")
+            && (ids == selected || (ids.len() > 1 && ids.is_subset(&selected)))
+    })
 }
 
 pub fn build_server_spec(
@@ -267,12 +277,17 @@ mod tests {
 
     #[test]
     fn env_and_argument_adapters_reject_combined_scopes() {
-        for harness in [Harness::Cursor, Harness::ArsyCode] {
-            for ids in [&["a", "b"][..], &["a,b"], &[]] {
-                assert!(
-                    build_server_spec(harness, "rdb".into(), ids, &["main".into()], false).is_err()
-                );
-            }
+        for (harness, ids) in [
+            (Harness::Cursor, &["a", "b"][..]),
+            (Harness::Cursor, &["a,b"]),
+            (Harness::Cursor, &[]),
+            (Harness::ArsyCode, &["a", "b"]),
+            (Harness::ArsyCode, &["a,b"]),
+            (Harness::ArsyCode, &[]),
+        ] {
+            assert!(
+                build_server_spec(harness, "rdb".into(), ids, &["main".into()], false).is_err()
+            );
         }
     }
 }
