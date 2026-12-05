@@ -1,0 +1,78 @@
+import { CheckBox } from "std-widgets.slint";
+import { SecondaryButton } from "components.slint";
+import { StateLayerArea } from "@material";
+import { Tokens } from "tokens.slint";
+
+export struct DatabaseChoice { name: string, selected: bool }
+
+export component DatabaseChecks inherits VerticalLayout {
+    in property <[DatabaseChoice]> choices;
+    callback pick(int, bool);
+    for choice[i] in root.choices: CheckBox {
+        height: 32px;
+        text: choice.name;
+        checked: choice.selected;
+        toggled => { root.pick(i, self.checked); }
+    }
+}
+
+export struct McpOption { server-suffix: string, connection-name: string, scope-count: int, key: string, label: string, selected: bool, databases: string, environment: string, all-databases: bool, choices: [DatabaseChoice], discovery: string }
+
+export component ConnectionHeader inherits StateLayerArea {
+    in property <string> title;
+    in property <string> server-name;
+    in property <string> summary;
+    in property <bool> expanded;
+    accessible-role: button;
+    accessible-label: title + ", " + server-name + ", " + summary;
+    accessible-action-default => { root.clicked(); }
+    color: Tokens.text;
+    border-radius: 8px;
+    height: 52px;
+    Rectangle {
+        background: root.has-hover || root.has-focus ? Tokens.chrome : Tokens.card;
+        border-color: root.has-focus ? Tokens.accent : Tokens.border;
+        border-width: 1px;
+        border-radius: 8px;
+        HorizontalLayout {
+            padding-left: Tokens.sp3; padding-right: Tokens.sp3; spacing: Tokens.sp2;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text { text: root.title; font-weight: 600; color: Tokens.text; overflow: elide; }
+                Text { text: root.server-name; color: Tokens.text-dim; font-size: Tokens.font-sm; overflow: elide; }
+            }
+            Text { text: root.summary; color: Tokens.text-dim; font-size: Tokens.font-sm; vertical-alignment: center; horizontal-stretch: 0; }
+            Text { text: root.expanded ? "▴" : "▾"; color: Tokens.text-dim; vertical-alignment: center; horizontal-stretch: 0; }
+        }
+    }
+}
+
+export component McpPicker inherits VerticalLayout {
+    in property <string> label;
+    in property <[McpOption]> options;
+    in property <int> count;
+    callback pick(int, bool);
+    property <bool> expanded;
+    spacing: Tokens.sp1;
+    SecondaryButton {
+        text: root.label + " (" + root.count + " selected) " + (root.expanded ? "▴" : "▾");
+        clicked => { root.expanded = !root.expanded; }
+    }
+    if root.expanded && root.options.length > 0: VerticalLayout {
+        spacing: Tokens.sp1;
+        SecondaryButton {
+            text: root.count == root.options.length ? "Clear selection" : "Select all";
+            clicked => { root.pick(-1, root.count != root.options.length); }
+        }
+        // Settings owns the scroll viewport for the whole form.
+        for row[i] in root.options: CheckBox {
+            height: 32px;
+            text: row.label;
+            property <bool> selected: row.selected;
+            init => { self.checked = self.selected; }
+            changed selected => { self.checked = self.selected; }
+            toggled => { root.pick(i, self.checked); }
+        }
+    }
+}
