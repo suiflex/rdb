@@ -49,19 +49,22 @@ fn server_suffixes(connections: &[SavedConnection]) -> Vec<String> {
         if counts[&bases[i]] == 1 {
             continue;
         }
-        let id = &connections[i].id;
-        let mut suffix: String = id.chars().take(8).collect();
-        let mut rest = id.chars().skip(8).filter(char::is_ascii_alphanumeric);
-        loop {
-            let candidate = format!("{}-{suffix}", bases[i]);
-            if reserved.insert(candidate.clone()) {
-                names[i] = candidate;
-                break;
-            }
-            suffix.push(rest.next().unwrap_or('0'));
-        }
+        names[i] = reserve_suffix(&bases[i], &connections[i].id, &mut reserved);
     }
     names
+}
+
+fn reserve_suffix(
+    base: &str,
+    id: &str,
+    reserved: &mut std::collections::HashSet<String>,
+) -> String {
+    let mut candidate = format!("{base}-{}", id.chars().take(8).collect::<String>());
+    let mut rest = id.chars().skip(8).filter(char::is_ascii_alphanumeric);
+    while !reserved.insert(candidate.clone()) {
+        candidate.push(rest.next().unwrap_or('0'));
+    }
+    candidate
 }
 
 fn valid_name(name: &str) -> bool {
@@ -171,6 +174,43 @@ fn confirm(title: &str, description: &str) -> bool {
         .set_buttons(rfd::MessageButtons::YesNo)
         .show()
         == rfd::MessageDialogResult::Yes
+}
+
+fn migrate_previous(
+    harness: rdb_cli::Harness,
+    path: &std::path::Path,
+    options: &RegistrationOptions,
+    previous: &[(String, Vec<String>)],
+    messages: &mut Vec<String>,
+) -> Result<bool, RegistrationError> {
+    let matches = rdb_cli::legacy_entries(harness, path)?;
+    let mut complete = true;
+    for (name, ids) in previous.iter().filter(|(name, ids)| matches(name, ids)) {
+        let question = format!(
+            "The new entries are ready in {}. Remove the previous entry {name} from {}?",
+            harness.id(),
+            path.display()
+        );
+        if !confirm_on_ui("Remove previous MCP entry?", question) {
+            messages.push(format!("{}: kept {name}.", harness.id()));
+            continue;
+        }
+        // Re-read after confirmation because the harness can edit the file during review.
+        match rdb_cli::matching_legacy(harness, path, name, ids).and_then(|same| {
+            if same {
+                rdb_cli::unregister(harness, name, options)?;
+            }
+            Ok(same)
+        }) {
+            Ok(true) => messages.push(format!("{}: removed {name}.", harness.id())),
+            Ok(false) => messages.push(format!("{}: {name} changed during review.", harness.id())),
+            Err(e) => {
+                complete = false;
+                messages.push(format!("Warning: {e}"));
+            }
+        }
+    }
+    Ok(complete)
 }
 
 pub(crate) fn wire(window: &MainWindow, state: &AppState) {
@@ -382,7 +422,8 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
             options.cwd = dir.to_owned();
         }
         let prefix = name.trim().to_owned();
-        let mut registrations = Vec::new();
+        let mut registrations = Vec::with_capacity(rows.len() * clients.len());
+        let mut new_names = std::collections::HashSet::new();
         let mut previous = Vec::new();
         let mut details = Vec::new();
         let targets = clients.iter().map(|h| h.id()).collect::<Vec<_>>().join(", ");
@@ -391,18 +432,19 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
             previous.push((format!("{prefix}-{}-{}", row.environment, row.key), vec![row.key.to_string()]));
             let databases = database_scope(row);
             details.push(format!("{server}\n{} → {}", row.label, databases.join(", ")));
-            for &harness in &clients {
-                match build_server_spec(harness, server.clone(), &[row.key.as_str()], &databases, writes) {
-                    Ok(spec) => registrations.push((harness, spec)),
-                    Err(e) => {
-                        w.set_mcp_status(format!("Warning: {e}").into());
-                        return;
-                    }
-                }
+            // Each selected harness needs its own adapter-specific spec for this connection.
+            let specs = clients.iter().map(|&harness| {
+                build_server_spec(harness, server.clone(), &[row.key.as_str()], &databases, writes)
+                    .map(|spec| (harness, spec))
+            }).collect::<Result<Vec<_>, _>>();
+            match specs {
+                Ok(specs) => registrations.extend(specs),
+                Err(e) => { w.set_mcp_status(format!("Warning: {e}").into()); return; }
             }
+            new_names.insert(server);
         }
         if ids.len() > 1 { previous.push((prefix.clone(), ids.iter().map(|id| id.to_string()).collect())); }
-        previous.retain(|(old, _)| !registrations.iter().any(|(_, spec)| &spec.name == old));
+        previous.retain(|(old, _)| !new_names.contains(old));
         w.set_mcp_warning(false);
         w.set_mcp_registering(true);
         let scope = if project { folder.as_str() } else { "Current user" };
@@ -449,21 +491,9 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState) {
             }
             for (harness, path) in files {
                 if incomplete.contains(&harness) { continue; }
-                for (old_name, ids) in &previous {
-                    let mut migrate = || -> Result<(), RegistrationError> {
-                        if !rdb_cli::matching_legacy(harness, &path, old_name, ids)? { return Ok(()); }
-                        let question = format!("The new entries are ready in {}. Remove the previous entry {old_name} from {}?", harness.id(), path.display());
-                        if !confirm_on_ui("Remove previous MCP entry?", question) {
-                            messages.push(format!("{}: kept {old_name}.", harness.id()));
-                        } else if rdb_cli::matching_legacy(harness, &path, old_name, ids)? {
-                            rdb_cli::unregister(harness, old_name, &options)?;
-                            messages.push(format!("{}: removed {old_name}.", harness.id()));
-                        } else {
-                            messages.push(format!("{}: {old_name} changed during review.", harness.id()));
-                        }
-                        Ok(())
-                    };
-                    if let Err(e) = migrate() { failed = true; messages.push(format!("Warning: {e}")); }
+                match migrate_previous(harness, &path, &options, &previous, &mut messages) {
+                    Ok(complete) => failed |= !complete,
+                    Err(e) => { failed = true; messages.push(format!("Warning: {e}")); }
                 }
             }
             let _ = slint::invoke_from_event_loop(move || {
