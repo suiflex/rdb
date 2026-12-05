@@ -39,7 +39,7 @@ pub fn legacy_entries(
     path: &std::path::Path,
 ) -> Result<impl Fn(&str, &[String]) -> bool, RegistrationError> {
     let root = kurir::jsonc::load_object(path)?;
-    Ok(move |name, selected| {
+    Ok(move |name: &str, selected: &[String]| {
         let servers = match harness {
             Harness::OpenCode => &root["mcp"],
             Harness::OpenClaw | Harness::Zcode => &root["mcp"]["servers"],
