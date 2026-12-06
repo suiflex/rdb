@@ -44,9 +44,6 @@ jobs:
       #   2026-0154 russh        — russh 0.45 (unbounded 32-bit allocation
       #                           in legacy stream parsing)
       #   2026-0153 russh-cryptovec — russh-cryptovec 0.7.3
-      #   2026-0620 curve25519-dalek — russh pins ed25519-dalek 3.0.0-rc.0;
-      #                           bug is in the opt-in unstable_avx512
-      #                           backend, which nothing here enables
       - run: |
           cargo audit \
             --ignore RUSTSEC-2026-0194 \
@@ -58,5 +55,4 @@ jobs:
             --ignore RUSTSEC-2026-0235 \
             --ignore RUSTSEC-2023-0071 \
             --ignore RUSTSEC-2026-0154 \
-            --ignore RUSTSEC-2026-0153 \
-            --ignore RUSTSEC-2026-0620
+            --ignore RUSTSEC-2026-0153
