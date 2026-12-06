@@ -253,6 +253,7 @@ export component ConnPicker inherits Rectangle {
     property <bool> delete-confirm-open: false;
     property <string> delete-confirm-target: "";
 
+    in-out property <bool> sidebar-hidden: false;
     background: Tokens.canvas;
 
     HorizontalLayout {
@@ -260,7 +261,8 @@ export component ConnPicker inherits Rectangle {
 
         // ================= left: flat native connection tree =================
         Rectangle {
-            width: 500px;
+            width: root.sidebar-hidden ? 0px : 500px;
+            clip: true;
             background: Tokens.sidebar;
 
             // Right hairline separating the connection tree from the detail canvas
@@ -301,8 +303,23 @@ export component ConnPicker inherits Rectangle {
                     }
                     FilterField {
                         horizontal-stretch: 1;
+                        height: 36px;
                         placeholder: "Search for connection...";
                         edited(t) => { root.filter(t); }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 34px;
+                            height: 34px;
+                            border-radius: 8px;
+                            background: hide-ta.has-hover ? MaterialPalette.on_surface.with-alpha(0.08) : transparent;
+                            AppIcon { name: "panel-collapse"; size: 16px; color: Tokens.text-dim; }
+                            hide-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.sidebar-hidden = true; }
+                            }
+                        }
                     }
                 }
 
@@ -1087,6 +1104,20 @@ export component ConnPicker inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+    // Reopen the connection sidebar once hidden.
+    if root.sidebar-hidden: Rectangle {
+        x: Tokens.sp3;
+        y: Tokens.sp3;
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        background: show-ta.has-hover ? MaterialPalette.on_surface.with-alpha(0.08) : transparent;
+        AppIcon { name: "panel-expand"; size: 16px; color: Tokens.text-dim; }
+        show-ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.sidebar-hidden = false; }
         }
     }
 }
