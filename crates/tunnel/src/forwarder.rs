@@ -1,5 +1,5 @@
 use russh::client::{self, Handle, Handler};
-use russh::keys::PublicKey;
+use russh::keys::PublicKeyOrCertificate;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::{TcpListener, TcpStream};
@@ -34,8 +34,22 @@ impl Handler for ClientHandler {
 
     async fn check_server_key(
         &mut self,
-        server_public_key: &PublicKey,
+        server_key: &PublicKeyOrCertificate,
     ) -> std::result::Result<bool, Self::Error> {
+        // Host certificates need a trusted CA, which known_hosts checking
+        // here has no notion of: refuse rather than accept unverified.
+        let PublicKeyOrCertificate::PublicKey {
+            key: server_public_key,
+            ..
+        } = server_key
+        else {
+            let msg = "SSH host certificates are not supported";
+            log::error!("{msg}");
+            if let Ok(mut g) = self.key_error.lock() {
+                *g = Some(msg.to_string());
+            }
+            return Ok(false);
+        };
         match check_known_host(&self.host, self.port, server_public_key) {
             Ok(valid) => Ok(valid),
             Err(e) => {
