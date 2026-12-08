@@ -109,6 +109,31 @@ fn parse_sslmode(value: &str) -> Result<Option<SslMode>, ConnUrlError> {
     }
 }
 
+/// The TLS mode named in a query string. The last matching key wins.
+fn query_sslmode(query: &str) -> Result<Option<SslMode>, ConnUrlError> {
+    let mut sslmode = None;
+    for (k, v) in query.split('&').filter_map(|pair| pair.split_once('=')) {
+        // `ssl-mode` is the MySQL Shell / Connector URI spelling.
+        if ["sslmode", "ssl-mode", "ssl"]
+            .iter()
+            .any(|key| k.eq_ignore_ascii_case(key))
+        {
+            sslmode = parse_sslmode(v)?;
+        }
+    }
+    Ok(sslmode)
+}
+
+/// Split `user[:password]`, percent-decoded. An empty user is `None`.
+fn parse_userinfo(ui: &str) -> (Option<String>, Option<String>) {
+    let (u, p) = match ui.split_once(':') {
+        Some((u, p)) => (u, Some(percent_decode(p))),
+        None => (ui, None),
+    };
+    let user = (!u.is_empty()).then(|| percent_decode(u));
+    (user, p)
+}
+
 /// Parse a database connection URL into [`ParsedUrl`].
 ///
 /// Hand-rolled; no allocation-heavy URL crate. Returns an error for an empty
@@ -149,22 +174,7 @@ pub fn parse_conn_url(url: &str) -> Result<ParsedUrl, ConnUrlError> {
     };
 
     // 5. user[:password]
-    let (mut user, mut password) = (None, None);
-    if let Some(ui) = userinfo {
-        match ui.split_once(':') {
-            Some((u, p)) => {
-                if !u.is_empty() {
-                    user = Some(percent_decode(u));
-                }
-                password = Some(percent_decode(p));
-            }
-            None => {
-                if !ui.is_empty() {
-                    user = Some(percent_decode(ui));
-                }
-            }
-        }
-    }
+    let (user, password) = userinfo.map_or((None, None), parse_userinfo);
 
     // 6. host[:port] — host must not be empty.
     if hostport.is_empty() {
@@ -195,20 +205,7 @@ pub fn parse_conn_url(url: &str) -> Result<ParsedUrl, ConnUrlError> {
     });
 
     // 8. sslmode from query string.
-    let mut sslmode = None;
-    if let Some(q) = query {
-        for pair in q.split('&') {
-            if let Some((k, v)) = pair.split_once('=') {
-                // `ssl-mode` is the MySQL Shell / Connector URI spelling.
-                if ["sslmode", "ssl-mode", "ssl"]
-                    .iter()
-                    .any(|key| k.eq_ignore_ascii_case(key))
-                {
-                    sslmode = parse_sslmode(v)?;
-                }
-            }
-        }
-    }
+    let mut sslmode = query_sslmode(query.unwrap_or_default())?;
     // `rediss://` / `clickhouses://` implies TLS even without a query flag.
     if sslmode.is_none() && (scheme == "rediss" || scheme == "clickhouses") {
         sslmode = Some(SslMode::Require);
