@@ -30,18 +30,26 @@ impl InstallMethod {
             .as_deref()
             .and_then(|exe| fs::canonicalize(exe).ok())
             .and_then(|exe| exe.parent().map(Path::to_path_buf));
-        Self::from_exe_path(exe.as_deref()).with_cask(exe_dir.as_deref(), cask_exe_dir().as_deref())
+        let cask_dirs: Vec<PathBuf> = if cfg!(target_os = "macos") {
+            ["/opt/homebrew", "/usr/local"]
+                .iter()
+                .filter_map(|prefix| cask_exe_dir(Path::new(prefix)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Self::from_exe_path(exe.as_deref()).with_cask(exe_dir.as_deref(), &cask_dirs)
     }
 
     /// The cask moves RDB.app into the appdir, so a cask install's exe path
     /// carries no Homebrew marker. Only the bundle the cask installed is
     /// Homebrew's; a manual copy elsewhere keeps Restart to Update.
-    fn with_cask(self, exe_dir: Option<&Path>, cask_exe_dir: Option<&Path>) -> Self {
-        match self {
-            InstallMethod::Other if exe_dir.is_some() && exe_dir == cask_exe_dir => {
+    fn with_cask(self, exe_dir: Option<&Path>, cask_exe_dirs: &[PathBuf]) -> Self {
+        match (self, exe_dir) {
+            (InstallMethod::Other, Some(dir)) if cask_exe_dirs.iter().any(|c| c == dir) => {
                 InstallMethod::Homebrew
             }
-            method => method,
+            (method, _) => method,
         }
     }
 
@@ -85,23 +93,23 @@ impl InstallMethod {
     }
 }
 
-/// `Contents/MacOS` of the RDB.app the cask installed, if there is one. The
+/// `Contents/MacOS` of the RDB.app installed by the cask under `prefix`. The
 /// cask links `bin/rdb-cli` into that bundle, wherever `--appdir` put it.
-fn cask_exe_dir() -> Option<PathBuf> {
-    if !cfg!(target_os = "macos") {
+fn cask_exe_dir(prefix: &Path) -> Option<PathBuf> {
+    if !prefix.join("Caskroom/rdb").is_dir() {
         return None;
     }
-    ["/opt/homebrew", "/usr/local"].iter().find_map(|prefix| {
-        let prefix = Path::new(prefix);
-        if !prefix.join("Caskroom/rdb").is_dir() {
-            return None;
-        }
+    let link = prefix.join("bin/rdb-cli");
+    let cli = match fs::symlink_metadata(&link) {
         // Casks from before v0.50.0 had no `binary` stanza: assume the
         // default appdir.
-        let cli = fs::canonicalize(prefix.join("bin/rdb-cli"))
-            .unwrap_or_else(|_| "/Applications/RDB.app/Contents/MacOS/rdb-cli".into());
-        cli.parent().map(Path::to_path_buf)
-    })
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            PathBuf::from("/Applications/RDB.app/Contents/MacOS/rdb-cli")
+        }
+        // A dangling link means the cask's bundle is gone.
+        _ => fs::canonicalize(&link).ok()?,
+    };
+    cli.parent().map(Path::to_path_buf)
 }
 
 /// Clicking the banner opens the release page — still the only action for
@@ -210,13 +218,41 @@ mod tests {
             (manual, InstallMethod::Other),
         ] {
             let method = InstallMethod::from_exe_path(Some(&dir.join("rdb")));
-            assert_eq!(method.with_cask(Some(dir), Some(cask)), expected);
+            assert_eq!(method.with_cask(Some(dir), &[cask.into()]), expected);
         }
         let other = InstallMethod::Other;
-        assert_eq!(other.with_cask(Some(cask), None), InstallMethod::Other);
-        assert_eq!(other.with_cask(None, None), InstallMethod::Other);
+        assert_eq!(other.with_cask(Some(cask), &[]), InstallMethod::Other);
+        assert_eq!(other.with_cask(None, &[cask.into()]), InstallMethod::Other);
+        let both = [manual.to_path_buf(), cask.to_path_buf()];
+        assert_eq!(other.with_cask(Some(cask), &both), InstallMethod::Homebrew);
         let scoop = InstallMethod::Scoop;
-        assert_eq!(scoop.with_cask(Some(cask), Some(cask)), scoop);
+        assert_eq!(scoop.with_cask(Some(cask), &[cask.into()]), scoop);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cask_bundle_comes_from_the_rdb_cli_link() {
+        let root = tempfile::tempdir().unwrap();
+        let prefix = root.path().join("brew");
+        let macos = root.path().join("apps/RDB.app/Contents/MacOS");
+        fs::create_dir_all(prefix.join("bin")).unwrap();
+        fs::create_dir_all(&macos).unwrap();
+        fs::write(macos.join("rdb-cli"), b"").unwrap();
+        let link = prefix.join("bin/rdb-cli");
+        std::os::unix::fs::symlink(macos.join("rdb-cli"), &link).unwrap();
+
+        // No Caskroom record: not a cask install.
+        assert_eq!(cask_exe_dir(&prefix), None);
+        fs::create_dir_all(prefix.join("Caskroom/rdb")).unwrap();
+        let expected = fs::canonicalize(&macos).unwrap();
+        assert_eq!(cask_exe_dir(&prefix), Some(expected));
+        // The bundle is gone: the dangling link names nothing.
+        fs::remove_file(macos.join("rdb-cli")).unwrap();
+        assert_eq!(cask_exe_dir(&prefix), None);
+        // No link at all: a pre-v0.50.0 cask in the default appdir.
+        fs::remove_file(&link).unwrap();
+        let default = PathBuf::from("/Applications/RDB.app/Contents/MacOS");
+        assert_eq!(cask_exe_dir(&prefix), Some(default));
     }
 
     #[test]
