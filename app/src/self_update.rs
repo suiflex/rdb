@@ -331,16 +331,13 @@ mod macos {
     }
 }
 
-#[cfg(target_os = "windows")]
-mod windows {
-    use super::*;
-    use std::os::windows::process::CommandExt;
-
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-    const FINISH_SCRIPT: &str = r#"
-param([int]$Pid, [string]$OldPath, [string]$NewPath)
-try { Wait-Process -Id $Pid -Timeout 15 -ErrorAction SilentlyContinue } catch {}
+/// Run by Windows PowerShell after rdb exits: swaps the exe and relaunches.
+/// `$PID` is a read-only automatic variable, so the caller's pid cannot be
+/// passed as `-Pid`.
+#[cfg(any(target_os = "windows", test))]
+const FINISH_SCRIPT: &str = r#"
+param([int]$ParentPid, [string]$OldPath, [string]$NewPath)
+try { Wait-Process -Id $ParentPid -Timeout 15 -ErrorAction SilentlyContinue } catch {}
 $ok = $false
 for ($i = 0; $i -lt 10; $i++) {
     try { Move-Item -Path $NewPath -Destination $OldPath -Force; $ok = $true; break }
@@ -350,6 +347,13 @@ if ($ok) { Start-Process -FilePath $OldPath }
 Remove-Item -Path $NewPath -ErrorAction SilentlyContinue
 Remove-Item -Path $PSCommandPath -ErrorAction SilentlyContinue
 "#;
+
+#[cfg(target_os = "windows")]
+mod windows {
+    use super::*;
+    use std::os::windows::process::CommandExt;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     /// Spawns a detached helper script that waits for this process to exit
     /// (Windows can't overwrite a running exe), swaps the already-downloaded
@@ -387,7 +391,7 @@ Remove-Item -Path $PSCommandPath -ErrorAction SilentlyContinue
             ])
             .arg(&script_path)
             .args([
-                "-Pid",
+                "-ParentPid",
                 &pid.to_string(),
                 "-OldPath",
                 &exe.to_string_lossy(),
@@ -450,6 +454,12 @@ pub fn perform_swap(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn finish_script_does_not_bind_pid() {
+        let script = super::FINISH_SCRIPT.to_ascii_lowercase();
+        assert!(script.contains("param([int]$parentpid,"));
+        assert!(!script.contains("$pid"));
+    }
     use super::*;
 
     #[cfg(target_os = "macos")]
