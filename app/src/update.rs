@@ -5,7 +5,8 @@
 //! on the UI thread, does the HTTP GET on a background thread, then hops back
 //! via `invoke_from_event_loop` to show the banner and persist the timestamp.
 
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use semver::Version;
 
@@ -24,14 +25,22 @@ pub enum InstallMethod {
 
 impl InstallMethod {
     pub fn detect() -> Self {
-        Self::from_exe_path(std::env::current_exe().ok().as_deref()).with_cask(cask_installed())
+        let exe = std::env::current_exe().ok();
+        let exe_dir = exe
+            .as_deref()
+            .and_then(|exe| fs::canonicalize(exe).ok())
+            .and_then(|exe| exe.parent().map(Path::to_path_buf));
+        Self::from_exe_path(exe.as_deref()).with_cask(exe_dir.as_deref(), cask_exe_dir().as_deref())
     }
 
-    /// The cask moves RDB.app into /Applications, so a cask install's exe
-    /// path carries no Homebrew marker. Homebrew's record of the cask does.
-    fn with_cask(self, cask_installed: bool) -> Self {
+    /// The cask moves RDB.app into the appdir, so a cask install's exe path
+    /// carries no Homebrew marker. Only the bundle the cask installed is
+    /// Homebrew's; a manual copy elsewhere keeps Restart to Update.
+    fn with_cask(self, exe_dir: Option<&Path>, cask_exe_dir: Option<&Path>) -> Self {
         match self {
-            InstallMethod::Other if cask_installed => InstallMethod::Homebrew,
+            InstallMethod::Other if exe_dir.is_some() && exe_dir == cask_exe_dir => {
+                InstallMethod::Homebrew
+            }
             method => method,
         }
     }
@@ -76,11 +85,23 @@ impl InstallMethod {
     }
 }
 
-fn cask_installed() -> bool {
-    cfg!(target_os = "macos")
-        && ["/opt/homebrew/Caskroom/rdb", "/usr/local/Caskroom/rdb"]
-            .iter()
-            .any(|dir| Path::new(dir).is_dir())
+/// `Contents/MacOS` of the RDB.app the cask installed, if there is one. The
+/// cask links `bin/rdb-cli` into that bundle, wherever `--appdir` put it.
+fn cask_exe_dir() -> Option<PathBuf> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    ["/opt/homebrew", "/usr/local"].iter().find_map(|prefix| {
+        let prefix = Path::new(prefix);
+        if !prefix.join("Caskroom/rdb").is_dir() {
+            return None;
+        }
+        // Casks from before v0.50.0 had no `binary` stanza: assume the
+        // default appdir.
+        let cli = fs::canonicalize(prefix.join("bin/rdb-cli"))
+            .unwrap_or_else(|_| "/Applications/RDB.app/Contents/MacOS/rdb-cli".into());
+        cli.parent().map(Path::to_path_buf)
+    })
 }
 
 /// Clicking the banner opens the release page — still the only action for
@@ -152,7 +173,6 @@ fn release_field(url: &str, field: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     #[test]
     fn detects_homebrew_and_scoop_from_path() {
@@ -182,12 +202,21 @@ mod tests {
     }
 
     #[test]
-    fn cask_app_in_applications_is_homebrew() {
-        let app = PathBuf::from("/Applications/RDB.app/Contents/MacOS/rdb");
-        let method = InstallMethod::from_exe_path(Some(&app));
-        assert_eq!(method.with_cask(true), InstallMethod::Homebrew);
-        assert_eq!(method.with_cask(false), InstallMethod::Other);
-        assert_eq!(InstallMethod::Scoop.with_cask(true), InstallMethod::Scoop);
+    fn only_the_cask_bundle_is_homebrew() {
+        let cask = Path::new("/Applications/RDB.app/Contents/MacOS");
+        let manual = Path::new("/Users/sample/Applications/RDB.app/Contents/MacOS");
+        for (dir, expected) in [
+            (cask, InstallMethod::Homebrew),
+            (manual, InstallMethod::Other),
+        ] {
+            let method = InstallMethod::from_exe_path(Some(&dir.join("rdb")));
+            assert_eq!(method.with_cask(Some(dir), Some(cask)), expected);
+        }
+        let other = InstallMethod::Other;
+        assert_eq!(other.with_cask(Some(cask), None), InstallMethod::Other);
+        assert_eq!(other.with_cask(None, None), InstallMethod::Other);
+        let scoop = InstallMethod::Scoop;
+        assert_eq!(scoop.with_cask(Some(cask), Some(cask)), scoop);
     }
 
     #[test]
