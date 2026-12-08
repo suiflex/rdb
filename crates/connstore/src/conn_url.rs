@@ -26,6 +26,8 @@ pub enum ConnUrlError {
     InvalidPort(String),
     #[error("malformed URL")]
     Malformed,
+    #[error("unsupported sslmode: {0} (rdb's TLS modes are disable, prefer and require)")]
+    UnsupportedSslMode(String),
 }
 
 /// The parsed pieces of a connection URL. Every field is optional except the
@@ -93,15 +95,17 @@ fn percent_decode(s: &str) -> String {
 }
 
 /// Map a query-string `sslmode` value to [`SslMode`]. Recognizes the common
-/// libpq spellings; `require`/`verify-*` collapse to `Require`.
-fn parse_sslmode(value: &str) -> Option<SslMode> {
+/// libpq and MySQL spellings. Certificate-verifying modes are an error: rdb
+/// has no such mode, and `Require` would quietly drop the check they ask for.
+fn parse_sslmode(value: &str) -> Result<Option<SslMode>, ConnUrlError> {
     match value.to_ascii_lowercase().as_str() {
-        "disable" | "disabled" | "false" | "0" => Some(SslMode::Disable),
-        "prefer" | "allow" => Some(SslMode::Prefer),
-        "require" | "required" | "verify-ca" | "verify-full" | "true" | "1" => {
-            Some(SslMode::Require)
+        "disable" | "disabled" | "false" | "0" => Ok(Some(SslMode::Disable)),
+        "prefer" | "preferred" | "allow" => Ok(Some(SslMode::Prefer)),
+        "require" | "required" | "true" | "1" => Ok(Some(SslMode::Require)),
+        "verify-ca" | "verify-full" | "verify_ca" | "verify_identity" => {
+            Err(ConnUrlError::UnsupportedSslMode(value.to_owned()))
         }
-        _ => None,
+        _ => Ok(None),
     }
 }
 
@@ -195,8 +199,12 @@ pub fn parse_conn_url(url: &str) -> Result<ParsedUrl, ConnUrlError> {
     if let Some(q) = query {
         for pair in q.split('&') {
             if let Some((k, v)) = pair.split_once('=') {
-                if k.eq_ignore_ascii_case("sslmode") || k.eq_ignore_ascii_case("ssl") {
-                    sslmode = parse_sslmode(v);
+                // `ssl-mode` is the MySQL Shell / Connector URI spelling.
+                if ["sslmode", "ssl-mode", "ssl"]
+                    .iter()
+                    .any(|key| k.eq_ignore_ascii_case(key))
+                {
+                    sslmode = parse_sslmode(v)?;
                 }
             }
         }
@@ -328,6 +336,22 @@ mod tests {
         let p = parse_conn_url("clickhouses://host:8443").unwrap();
         assert_eq!(p.engine, Some(Engine::Clickhouse));
         assert_eq!(p.sslmode, Some(SslMode::Require));
+    }
+
+    #[test]
+    fn certificate_verifying_sslmode_is_rejected() {
+        for mode in ["verify-full", "verify-ca", "VERIFY_IDENTITY", "verify_ca"] {
+            let err =
+                parse_conn_url(&format!("postgres://u@db.example/app?sslmode={mode}")).unwrap_err();
+            assert_eq!(err, ConnUrlError::UnsupportedSslMode(mode.into()));
+        }
+        let mysql = parse_conn_url("mysql://u@db.example/app?sslmode=PREFERRED");
+        assert_eq!(mysql.unwrap().sslmode, Some(SslMode::Prefer));
+        let shell = parse_conn_url("mysql://u@db.example/app?ssl-mode=VERIFY_IDENTITY");
+        assert_eq!(
+            shell.unwrap_err(),
+            ConnUrlError::UnsupportedSslMode("VERIFY_IDENTITY".into())
+        );
     }
 
     #[test]
