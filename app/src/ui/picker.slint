@@ -259,6 +259,18 @@ export component ConnPicker inherits Rectangle {
     HorizontalLayout {
         spacing: 0;
 
+        // Collapsed sidebar: a narrow rail holding the reopen button, laid out
+        // beside the detail panel so it never overlaps its content.
+        if root.sidebar-hidden: VerticalLayout {
+            padding: Tokens.sp2;
+            alignment: start;
+            IconButton {
+                icon: "panel-expand";
+                tooltip: "Show connection sidebar";
+                clicked => { root.sidebar-hidden = false; }
+            }
+        }
+
         // ================= left: flat native connection tree =================
         Rectangle {
             width: root.sidebar-hidden ? 0px : 500px;
@@ -309,16 +321,10 @@ export component ConnPicker inherits Rectangle {
                     }
                     VerticalLayout {
                         alignment: center;
-                        Rectangle {
-                            width: 34px;
-                            height: 34px;
-                            border-radius: 8px;
-                            background: hide-ta.has-hover ? MaterialPalette.on_surface.with-alpha(0.08) : transparent;
-                            AppIcon { name: "panel-collapse"; size: 16px; color: Tokens.text-dim; }
-                            hide-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.sidebar-hidden = true; }
-                            }
+                        IconButton {
+                            icon: "panel-collapse";
+                            tooltip: "Hide connection sidebar";
+                            clicked => { root.sidebar-hidden = true; }
                         }
                     }
                 }
@@ -1104,20 +1110,6 @@ export component ConnPicker inherits Rectangle {
                     }
                 }
             }
-        }
-    }
-    // Reopen the connection sidebar once hidden.
-    if root.sidebar-hidden: Rectangle {
-        x: Tokens.sp3;
-        y: Tokens.sp3;
-        width: 34px;
-        height: 34px;
-        border-radius: 8px;
-        background: show-ta.has-hover ? MaterialPalette.on_surface.with-alpha(0.08) : transparent;
-        AppIcon { name: "panel-expand"; size: 16px; color: Tokens.text-dim; }
-        show-ta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.sidebar-hidden = false; }
         }
     }
 }
