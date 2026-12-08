@@ -10,29 +10,20 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// creates the file as 0600 on Unix, before any byte is written; otherwise
 /// the replaced file keeps its permissions.
 pub(crate) fn write(path: &Path, bytes: &[u8], owner_only: bool) -> io::Result<()> {
-    // Replace what a symlink points at, not the link, as `fs::write` did.
-    let path = match fs::canonicalize(path) {
-        Ok(real) => real,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => path.to_path_buf(),
+    let path = follow_links(path)?;
+    let old = match fs::metadata(&path) {
+        Ok(meta) => Some(meta.permissions()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
     let tmp = temp_path(&path);
 
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    if owner_only {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-
-    let mut file = options.open(&tmp)?;
+    let mut file = create_sibling(&tmp, owner_only, old.as_ref())?;
     let mut written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
-    if !owner_only {
-        if let (Ok(()), Ok(old)) = (&written, fs::metadata(&path)) {
-            written = fs::set_permissions(&tmp, old.permissions());
-        }
+    // Restores the bits the umask took off at creation.
+    if let (Ok(()), false, Some(old)) = (&written, owner_only, old) {
+        written = fs::set_permissions(&tmp, old);
     }
     let written = written.and_then(|()| fs::rename(&tmp, &path));
     if written.is_err() {
@@ -48,6 +39,55 @@ pub(crate) fn write(path: &Path, bytes: &[u8], owner_only: bool) -> io::Result<(
         let _ = fs::File::open(dir).and_then(|dir| dir.sync_all());
     }
     Ok(())
+}
+
+/// Resolves symlinks to the file they name, created or not, so the rename
+/// replaces the target and keeps the link, as `fs::write` did.
+fn follow_links(path: &Path) -> io::Result<PathBuf> {
+    let mut path = path.to_path_buf();
+    // Linux's own limit (MAXSYMLINKS) for a cycle of links.
+    for _ in 0..40 {
+        match fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                let target = fs::read_link(&path)?;
+                // A relative target is relative to the link's directory.
+                path = match path.parent() {
+                    Some(dir) => dir.join(target),
+                    None => target,
+                };
+            }
+            Ok(_) => return Ok(path),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(path),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::other(format!(
+        "too many levels of symbolic links: {}",
+        path.display()
+    )))
+}
+
+/// Creates the sibling no wider than the file it replaces, and 0600 for
+/// secrets, so no byte is ever readable by someone the old file kept out.
+fn create_sibling(
+    tmp: &Path,
+    owner_only: bool,
+    old: Option<&fs::Permissions>,
+) -> io::Result<fs::File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        options.mode(match (owner_only, old) {
+            (true, _) => 0o600,
+            (false, Some(old)) => old.mode() & 0o777,
+            (false, None) => 0o666,
+        });
+    }
+    #[cfg(not(unix))]
+    let _ = (owner_only, old);
+    options.open(tmp)
 }
 
 /// Unique per call: the app and `rdb-mcp` share the store directory, and
@@ -145,5 +185,58 @@ mod tests {
         assert_eq!(fs::read(&real).unwrap(), b"new");
         let mode = fs::metadata(&real).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o640);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sibling_starts_no_wider_than_a_private_target() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("connections.json");
+        fs::write(&path, b"old").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        let old = fs::metadata(&path).unwrap().permissions();
+
+        let tmp = temp_path(&path);
+        let sibling = create_sibling(&tmp, false, Some(&old)).unwrap();
+        let mode = sibling.metadata().unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        drop(sibling);
+
+        write(&path, b"new", false).unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_target_metadata_is_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let sub = dir.path().join("store");
+        fs::create_dir(&sub).unwrap();
+        let path = sub.join("settings.json");
+        fs::write(&path, b"old").unwrap();
+        // Without search permission, stat fails with PermissionDenied.
+        fs::set_permissions(&sub, fs::Permissions::from_mode(0o600)).unwrap();
+        let result = write(&path, b"new", false);
+        fs::set_permissions(&sub, fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(&path).unwrap(), b"old");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn creates_the_missing_target_of_a_relative_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("settings.json");
+        std::os::unix::fs::symlink("real.json", &link).unwrap();
+
+        write(&link, b"new", false).unwrap();
+        assert!(fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(fs::read(dir.path().join("real.json")).unwrap(), b"new");
     }
 }
