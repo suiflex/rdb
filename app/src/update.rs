@@ -24,7 +24,16 @@ pub enum InstallMethod {
 
 impl InstallMethod {
     pub fn detect() -> Self {
-        Self::from_exe_path(std::env::current_exe().ok().as_deref())
+        Self::from_exe_path(std::env::current_exe().ok().as_deref()).with_cask(cask_installed())
+    }
+
+    /// The cask moves RDB.app into /Applications, so a cask install's exe
+    /// path carries no Homebrew marker. Homebrew's record of the cask does.
+    fn with_cask(self, cask_installed: bool) -> Self {
+        match self {
+            InstallMethod::Other if cask_installed => InstallMethod::Homebrew,
+            method => method,
+        }
     }
 
     fn from_exe_path(path: Option<&Path>) -> Self {
@@ -32,10 +41,8 @@ impl InstallMethod {
             return InstallMethod::Other;
         };
         let s = p.to_string_lossy().to_lowercase();
-        // `/caskroom/` matters on its own: an Intel Mac stages casks under
-        // `/usr/local/Caskroom`, which matches neither of the other two
-        // needles, so the cask-installed app would otherwise look like a
-        // plain `.app` we are free to self-update out from under Homebrew.
+        // Formula installs run from the Cellar; a cask app is caught by
+        // `with_cask`, since it runs from /Applications.
         if s.contains("/cellar/") || s.contains("/caskroom/") || s.contains("/homebrew/") {
             InstallMethod::Homebrew
         } else if s.contains("/scoop/apps/") || s.contains("\\scoop\\apps\\") {
@@ -67,6 +74,13 @@ impl InstallMethod {
     pub fn self_update_supported(self, exe: Option<&std::path::Path>) -> bool {
         self == InstallMethod::Other && crate::self_update::is_swappable(exe)
     }
+}
+
+fn cask_installed() -> bool {
+    cfg!(target_os = "macos")
+        && ["/opt/homebrew/Caskroom/rdb", "/usr/local/Caskroom/rdb"]
+            .iter()
+            .any(|dir| Path::new(dir).is_dir())
 }
 
 /// Clicking the banner opens the release page — still the only action for
@@ -165,6 +179,15 @@ mod tests {
             InstallMethod::Other
         );
         assert_eq!(InstallMethod::from_exe_path(None), InstallMethod::Other);
+    }
+
+    #[test]
+    fn cask_app_in_applications_is_homebrew() {
+        let app = PathBuf::from("/Applications/RDB.app/Contents/MacOS/rdb");
+        let method = InstallMethod::from_exe_path(Some(&app));
+        assert_eq!(method.with_cask(true), InstallMethod::Homebrew);
+        assert_eq!(method.with_cask(false), InstallMethod::Other);
+        assert_eq!(InstallMethod::Scoop.with_cask(true), InstallMethod::Scoop);
     }
 
     #[test]
