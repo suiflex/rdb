@@ -206,7 +206,7 @@ impl SettingsStore {
             std::fs::create_dir_all(parent)?;
         }
         let json = serde_json::to_string_pretty(&self.settings)?;
-        std::fs::write(&self.path, json)?;
+        crate::atomic::write(&self.path, json.as_bytes(), false)?;
         Ok(())
     }
 }
