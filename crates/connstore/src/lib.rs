@@ -1,6 +1,7 @@
 //! rdb-connstore: saved connections (JSON, no passwords) + OS keychain secrets
 //! with an encrypted-file fallback for headless Linux.
 
+mod atomic;
 pub mod conn_url;
 pub mod error;
 pub mod group_path;

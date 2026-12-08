@@ -49,24 +49,7 @@ impl EncryptedFileBackend {
         SysRng
             .try_fill_bytes(&mut key)
             .map_err(|err| ConnStoreError::Secret(err.to_string()))?;
-        std::fs::write(&self.key_path, key)?;
-        self.restrict_perms(&self.key_path)?;
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    fn restrict_perms(&self, path: &Path) -> Result<()> {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(path)?.permissions();
-        perms.set_mode(0o600);
-        std::fs::set_permissions(path, perms)?;
-        Ok(())
-    }
-
-    #[cfg(not(unix))]
-    fn restrict_perms(&self, _path: &Path) -> Result<()> {
-        // Windows/macOS file ACLs default to user-only for files in the user
-        // config dir; no portable chmod equivalent needed here.
+        crate::atomic::write(&self.key_path, &key, true)?;
         Ok(())
     }
 
@@ -114,8 +97,7 @@ impl EncryptedFileBackend {
         let mut out = Vec::with_capacity(NONCE_LEN + ciphertext.len());
         out.extend_from_slice(&nonce_bytes);
         out.extend_from_slice(&ciphertext);
-        std::fs::write(&self.store_path, out)?;
-        self.restrict_perms(&self.store_path)?;
+        crate::atomic::write(&self.store_path, &out, true)?;
         Ok(())
     }
 }
