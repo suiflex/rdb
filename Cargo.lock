@@ -6901,6 +6901,7 @@ dependencies = [
  "rdb-driver-redis",
  "rdb-driver-sqlite",
  "rdb-tunnel",
+ "sqlparser",
  "tokio",
 ]
 

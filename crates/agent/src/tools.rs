@@ -5,14 +5,14 @@ use rdb_core::{
     query::{MongoKind, MongoOp, Query},
     result::ResultSet,
 };
-use rdb_runtime::AnyDriver;
+use rdb_runtime::{sql_dialects, AnyDriver};
 use serde_json::{json, Value};
 use sqlparser::{
     ast::{
         Expr, ObjectName, ObjectNamePart, ObjectType, Query as SqlQuery, SetExpr, Statement,
         TableFactor, Visit, Visitor,
     },
-    dialect::GenericDialect,
+    dialect::Dialect,
     parser::Parser,
 };
 
@@ -136,7 +136,7 @@ impl ToolRunner {
                 self.parse_query(&call.arguments, true)?;
                 Ok(ToolResult::WriteProposal {
                     sql: sql.to_owned(),
-                    risk: write_risk(sql),
+                    risk: write_risk(sql, self.scope.engine),
                 })
             }
             _ => Err(format!("Unknown agent tool: {}", call.name)),
@@ -307,13 +307,30 @@ fn query_text(arguments: &Value) -> Result<&str, String> {
     }
 }
 
+/// Runs every check under each of the engine's dialects, so text the server
+/// could read two ways passes only if both readings are safe.
 fn validate_sql(
     text: &str,
     allow_write: bool,
     engine: Engine,
     database: &str,
 ) -> Result<Statement, String> {
-    let mut statements = Parser::parse_sql(&GenericDialect {}, text)
+    let mut checked = None;
+    for dialect in sql_dialects(engine) {
+        let statement = validate_as(*dialect, text, allow_write, engine, database)?;
+        checked.get_or_insert(statement);
+    }
+    checked.ok_or_else(|| "Cannot verify query safety".into())
+}
+
+fn validate_as(
+    dialect: &dyn Dialect,
+    text: &str,
+    allow_write: bool,
+    engine: Engine,
+    database: &str,
+) -> Result<Statement, String> {
+    let mut statements = Parser::parse_sql(dialect, text)
         .map_err(|error| format!("Cannot verify query safety: {error}"))?;
     if statements.len() != 1 {
         return Err("Agent permits exactly one statement".into());
@@ -456,9 +473,11 @@ fn cap_read(text: &str, statement: &Statement, engine: Engine) -> String {
         text.trim_end().trim_end_matches(';').trim_end(),
         MAX_ROWS + 1
     );
-    match Parser::parse_sql(&GenericDialect {}, &capped) {
-        Ok(parsed) if parsed.len() == 1 => capped,
-        _ => text.to_owned(),
+    let single = |dialect: &&(dyn Dialect + Sync)| matches!(Parser::parse_sql(*dialect, &capped), Ok(parsed) if parsed.len() == 1);
+    if sql_dialects(engine).iter().all(single) {
+        capped
+    } else {
+        text.to_owned()
     }
 }
 
@@ -609,14 +628,16 @@ impl Visitor for DatabaseScope<'_> {
 
 /// Classifies SQL that already passed [`validate_sql`]. Anything that fails to
 /// parse here is treated as destructive.
-pub(crate) fn write_risk(sql: &str) -> WriteRisk {
-    let destructive = match Parser::parse_sql(&GenericDialect {}, sql).ok().as_deref() {
-        // Every statement in the tree, not only the outer one: a CTE such as
-        // `WITH d AS (DELETE FROM t RETURNING *) SELECT ...` is a query on
-        // the outside and an unfiltered delete inside.
-        Some([statement]) => statement.visit(&mut DestructiveScan).is_break(),
-        _ => true,
-    };
+pub(crate) fn write_risk(sql: &str, engine: Engine) -> WriteRisk {
+    let destructive = sql_dialects(engine).iter().any(|dialect| {
+        match Parser::parse_sql(*dialect, sql).ok().as_deref() {
+            // Every statement in the tree, not only the outer one: a CTE such
+            // as `WITH d AS (DELETE FROM t RETURNING *) SELECT ...` is a query
+            // on the outside and an unfiltered delete inside.
+            Some([statement]) => statement.visit(&mut DestructiveScan).is_break(),
+            _ => true,
+        }
+    });
     if destructive {
         WriteRisk::Destructive
     } else {
@@ -717,6 +738,47 @@ mod tests {
         assert!(check("SELECT 1; DELETE FROM users").is_err());
         assert!(check("SELECT * INTO archive FROM users").is_err());
         assert!(check("SELECT * FROM users FOR UPDATE").is_err());
+    }
+
+    #[test]
+    fn reads_quotes_the_way_the_engine_does() {
+        // Generic SQL ends the string at `\'`; MySQL and ClickHouse escape the
+        // quote and run the DELETE.
+        let hidden = r"SELECT 'x\' , ' ; DELETE FROM t; SELECT 1 -- '";
+        for engine in [Engine::MySql, Engine::MariaDb, Engine::Clickhouse] {
+            assert!(
+                validate_sql(hidden, false, engine, "main").is_err(),
+                "{engine:?}"
+            );
+        }
+        // Under NO_BACKSLASH_ESCAPES, MySQL ends the string at `\'` instead.
+        let no_escapes = r"SELECT 'a\' ; DELETE FROM t; -- '";
+        for engine in [Engine::MySql, Engine::MariaDb] {
+            assert!(
+                validate_sql(no_escapes, false, engine, "main").is_err(),
+                "{engine:?}"
+            );
+        }
+        assert!(validate_sql("SELECT 'it''s'", false, Engine::MySql, "main").is_ok());
+    }
+
+    #[test]
+    fn plain_reads_pass_under_every_sql_dialect() {
+        let read = "SELECT id, name FROM users WHERE id = 1 AND name LIKE 'a%' ORDER BY name";
+        for engine in [
+            Engine::Postgres,
+            Engine::MySql,
+            Engine::MariaDb,
+            Engine::Sqlite,
+            Engine::Mssql,
+            Engine::Clickhouse,
+            Engine::Oracle,
+        ] {
+            assert!(
+                validate_sql(read, false, engine, "main").is_ok(),
+                "{engine:?}"
+            );
+        }
     }
 
     #[test]
@@ -1047,7 +1109,11 @@ mod tests {
                 validate_sql(sql, true, Engine::Postgres, "main").is_ok(),
                 "{sql}"
             );
-            assert_eq!(write_risk(sql), WriteRisk::Destructive, "{sql}");
+            assert_eq!(
+                write_risk(sql, Engine::Postgres),
+                WriteRisk::Destructive,
+                "{sql}"
+            );
         }
         for sql in [
             "INSERT INTO orders (id) VALUES (1)",
@@ -1055,7 +1121,7 @@ mod tests {
             "UPDATE orders SET status = 'void' WHERE id = 1",
             "CREATE TABLE notes (id INT)",
         ] {
-            assert_eq!(write_risk(sql), WriteRisk::Write, "{sql}");
+            assert_eq!(write_risk(sql, Engine::Postgres), WriteRisk::Write, "{sql}");
         }
     }
 
@@ -1168,11 +1234,15 @@ mod tests {
                 validate_sql(sql, true, Engine::Postgres, "main").is_ok(),
                 "{sql}"
             );
-            assert_eq!(write_risk(sql), WriteRisk::Destructive, "{sql}");
+            assert_eq!(
+                write_risk(sql, Engine::Postgres),
+                WriteRisk::Destructive,
+                "{sql}"
+            );
         }
         let filtered =
             "WITH removed AS (DELETE FROM orders WHERE id = 1 RETURNING *) SELECT * FROM removed";
-        assert_eq!(write_risk(filtered), WriteRisk::Write);
+        assert_eq!(write_risk(filtered, Engine::Postgres), WriteRisk::Write);
     }
 
     #[tokio::test]
