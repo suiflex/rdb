@@ -113,12 +113,14 @@ fn parse_sslmode(value: &str) -> Result<Option<SslMode>, ConnUrlError> {
 fn query_sslmode(query: &str) -> Result<Option<SslMode>, ConnUrlError> {
     let mut sslmode = None;
     for (k, v) in query.split('&').filter_map(|pair| pair.split_once('=')) {
+        // Decoded first, or `verify%2Dfull` would slip past the check.
+        let (k, v) = (percent_decode(k), percent_decode(v));
         // `ssl-mode` is the MySQL Shell / Connector URI spelling.
         if ["sslmode", "ssl-mode", "ssl"]
             .iter()
             .any(|key| k.eq_ignore_ascii_case(key))
         {
-            sslmode = parse_sslmode(v)?;
+            sslmode = parse_sslmode(&v)?;
         }
     }
     Ok(sslmode)
@@ -349,6 +351,20 @@ mod tests {
             shell.unwrap_err(),
             ConnUrlError::UnsupportedSslMode("VERIFY_IDENTITY".into())
         );
+    }
+
+    #[test]
+    fn encoded_sslmode_gets_the_same_error_as_literal() {
+        let literal = parse_conn_url("postgres://u@db.example/app?sslmode=verify-full");
+        for query in [
+            "sslmode=verify%2Dfull",
+            "sslmode=%76erify-full",
+            "ssl%6Dode=verify-full",
+            "ssl%2Dmode=verify%2dfull",
+        ] {
+            let url = format!("postgres://u@db.example/app?{query}");
+            assert_eq!(parse_conn_url(&url), literal, "{query}");
+        }
     }
 
     #[test]
