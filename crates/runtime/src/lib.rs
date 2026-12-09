@@ -23,9 +23,11 @@ use rdb_driver_redis::RedisDriver;
 use rdb_driver_sqlite::SqliteDriver;
 #[cfg(feature = "mock")]
 pub mod mock;
+mod sql;
 
 #[cfg(feature = "mock")]
 pub use mock::{mock_store, MockDriver};
+pub use sql::sql_dialects;
 
 #[cfg(not(feature = "mock"))]
 pub fn mock_store(_dir: std::path::PathBuf) -> rdb_connstore::ConnStore {

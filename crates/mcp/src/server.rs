@@ -18,11 +18,11 @@ use sqlparser::{
         ObjectName, ObjectNamePart, ObjectType, Query as SqlQuery, SetExpr, Statement, Visit,
         Visitor,
     },
-    dialect::GenericDialect,
+    dialect::Dialect,
     parser::Parser,
 };
 
-use rdb_runtime::AnyDriver;
+use rdb_runtime::{sql_dialects, AnyDriver};
 
 const MONGO_FIELD_SAMPLE_SIZE: u32 = 20;
 
@@ -448,14 +448,28 @@ fn build_query(
     }
 }
 
+/// Runs every check under each of the engine's dialects, so text the server
+/// could read two ways passes only if both readings are safe.
 fn validate_sql_query(
     engine: Engine,
     query: &str,
     allow_writes: bool,
     scope: &McpScope,
 ) -> Result<(), String> {
-    let dialect = GenericDialect {};
-    let statements = Parser::parse_sql(&dialect, query)
+    for dialect in sql_dialects(engine) {
+        validate_sql_as(*dialect, engine, query, allow_writes, scope)?;
+    }
+    Ok(())
+}
+
+fn validate_sql_as(
+    dialect: &dyn Dialect,
+    engine: Engine,
+    query: &str,
+    allow_writes: bool,
+    scope: &McpScope,
+) -> Result<(), String> {
+    let statements = Parser::parse_sql(dialect, query)
         .map_err(|error| format!("Cannot verify query safety: {error}"))?;
     if statements.len() != 1 {
         return Err("MCP accepts one SQL statement per tool call.".into());
@@ -753,6 +767,29 @@ mod tests {
         assert!(require_read_query("SELECT * FROM users FOR UPDATE", false).is_err());
         assert!(require_read_query("DELETE FROM users", true).is_ok());
         assert!(require_read_query("SELECT 1; DELETE FROM users", true).is_err());
+    }
+
+    #[test]
+    fn reads_quotes_the_way_the_engine_does() {
+        // Generic SQL ends the string at `\'`; MySQL and ClickHouse escape the
+        // quote and run the DELETE.
+        let hidden = r"SELECT 'x\' , ' ; DELETE FROM t; SELECT 1 -- '";
+        // Under NO_BACKSLASH_ESCAPES, MySQL ends the string at `\'` instead.
+        let no_escapes = r"SELECT 'a\' ; DELETE FROM t; -- '";
+        let scope = McpScope::default();
+        for engine in [Engine::MySql, Engine::MariaDb, Engine::Clickhouse] {
+            assert!(
+                validate_sql_query(engine, hidden, false, &scope).is_err(),
+                "{engine:?}"
+            );
+        }
+        for engine in [Engine::MySql, Engine::MariaDb] {
+            assert!(
+                validate_sql_query(engine, no_escapes, false, &scope).is_err(),
+                "{engine:?}"
+            );
+        }
+        assert!(validate_sql_query(Engine::MySql, "SELECT 'it''s'", false, &scope).is_ok());
     }
     #[test]
     fn environment_scope_denies_missing_or_unlisted_targets() {
