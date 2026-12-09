@@ -4,7 +4,10 @@ pub use kurir::{
 };
 
 pub fn harnesses() -> impl Iterator<Item = Harness> {
-    Harness::ALL.into_iter().filter(|h| !h.is_snippet_only())
+    Harness::ALL.into_iter().filter(|h| {
+        // Kurir 0.8 resolves Claude Desktop's config under macOS Application Support.
+        !h.is_snippet_only() && (*h != Harness::ClaudeDesktop || cfg!(target_os = "macos"))
+    })
 }
 
 /// These Kurir adapters persist a scoped stdio registration in the selected project.
@@ -125,6 +128,26 @@ pub fn build_server_spec(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_desktop_is_listed_only_on_macos() {
+        assert_eq!(
+            harnesses().any(|h| h == Harness::ClaudeDesktop),
+            cfg!(target_os = "macos")
+        );
+        #[cfg(target_os = "macos")]
+        {
+            let reports = kurir::doctor(
+                Some(Harness::ClaudeDesktop),
+                &RegistrationOptions::default(),
+            )
+            .unwrap();
+            let expected = std::env::home_dir()
+                .unwrap()
+                .join("Library/Application Support/Claude/claude_desktop_config.json");
+            assert_eq!(reports[0].target.as_ref(), Some(&expected));
+        }
+    }
 
     #[test]
     fn server_spec_defaults_to_scoped_read_only_stdio() {
