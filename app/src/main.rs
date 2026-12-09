@@ -6175,7 +6175,6 @@ fn main() -> Result<(), slint::PlatformError> {
     // tab switch is a connection switch.
     let activate_connection = wire::connect::build_activate_connection(&state);
 
-    #[allow(clippy::type_complexity)]
     // Restore a tab into a group's runtime (`pane` 0 left / 1 right). `group_index`
     // is the position within that group's tab strip. Both groups share this path;
     // per-group runtime state lives in `panes[pane]`. Chrome that is still a shared

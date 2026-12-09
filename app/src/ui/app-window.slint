@@ -9,11 +9,12 @@ import {
     MenuItem as MaterialMenuItem
 } from "@material";
 import {
-    AppMenu, IndexDropDown, SearchCommandPill, BreadcrumbChip, DbBadge, IconButton, OutlineChip, PrimaryButton, SecondaryButton, SelectBox, SettingsSectionHeader, TextButton, Toggle, ToggleRow, ChoiceRow, DangerButton, Tooltip, TooltipArea, Shortcut
+    AppTextField, AppMenu, IndexDropDown, SearchCommandPill, BreadcrumbChip, DbBadge, IconButton, OutlineChip, PrimaryButton, SecondaryButton, FormField, SelectBox, SettingsSectionHeader, TextButton, Toggle, ToggleRow, ChoiceRow, DangerButton, Tooltip, TooltipArea, Shortcut
 } from "components.slint";
 export { Shortcut }
 import { NavCluster } from "nav-cluster.slint";
 import { AgentPanel } from "agent-panel.slint";
+import { McpPicker, McpOption, DatabaseChecks, ConnectionHeader } from "mcp-picker.slint";
 import { AgentSettings } from "agent-settings.slint";
 import { ConnPicker } from "picker.slint";
 import { WorkArea } from "workarea.slint";
@@ -873,6 +874,27 @@ callback create-table-commit();
     callback set-error-highlight(bool);
     in-out property <bool> shortcuts-open: false;
     // Settings modal active section: 0 Appearance, 1 Updates, 2 About.
+    in property <[McpOption]> mcp-harnesses;
+    in property <int> mcp-harness-count;
+    in property <string> mcp-global-only;
+    property <bool> mcp-project-supported: root.mcp-harness-count > 0 && root.mcp-global-only == "";
+    in property <[McpOption]> mcp-connections;
+    in property <[McpOption]> mcp-selected-connections;
+    in property <int> mcp-connection-count;
+    in property <bool> mcp-missing-database;
+    callback set-mcp-all-databases(int, bool);
+    callback pick-mcp-database(int, int, bool);
+    callback edit-mcp-databases(int, string);
+    in-out property <string> mcp-status;
+    in property <bool> mcp-warning;
+    in-out property <bool> mcp-registering;
+    in property <bool> can-link-cli;
+    callback load-mcp-connections();
+    callback pick-mcp-connection(int, bool);
+    callback pick-mcp-harness(int, bool);
+    callback choose-mcp-project(string) -> string;
+    callback register-mcp(string, bool, bool, string);
+    callback link-cli();
     in-out property <int> settings-tab: 0;
     in property <string> app-version;
 
@@ -3628,12 +3650,17 @@ callback create-table-commit();
             clicked => { root.settings-open = false; }
         }
 
-        Rectangle {
+        settings-panel := Rectangle {
+            property <bool> project-scope;
+            property <string> project-folder;
+            property <string> server-name;
+            property <bool> allow-writes;
+            property <length> footer-height: root.settings-tab == 4 ? mcp-footer.preferred-height : 0px;
             width: 460px;
             x: (parent.width - self.width) / 2;
             y: min(120px, parent.height / 8);
             // Never past the window's bottom edge; the content scrolls instead.
-            height: min(settings-card.preferred-height, parent.height - self.y - Tokens.sp4);
+            height: min(settings-card.preferred-height + self.footer-height, parent.height - self.y - Tokens.sp4);
             border-radius: Tokens.modal-radius;
             background: MaterialPalette.surface_container_high;
             drop-shadow-blur: 24px;
@@ -3644,6 +3671,8 @@ callback create-table-commit();
             TouchArea {}
 
             ScrollView {
+            y: 0;
+            height: parent.height - settings-panel.footer-height;
             settings-card := VerticalLayout {
                 // Fixed width (= the card's): wrapped text makes the content's
                 // height depend on its width, and inside a ScrollView that width
@@ -3664,7 +3693,7 @@ callback create-table-commit();
                 // --- section tabs ---
                 HorizontalLayout {
                     spacing: 2px;
-                    for tab[i] in ["Appearance", "Updates", "About", "AI"]: Rectangle {
+                    for tab[i] in ["Appearance", "Updates", "About", "AI", "MCP"]: Rectangle {
                         height: 28px;
                         border-radius: Tokens.radius;
                         background: root.settings-tab == i ? Tokens.accent-tint
@@ -4029,6 +4058,106 @@ callback create-table-commit();
                     }
                 }
 
+                if root.settings-tab == 4: mcp-form := VerticalLayout {
+                    property <string> expanded-connection;
+                    spacing: Tokens.sp4;
+                    init => {
+                        settings-panel.project-scope = false;
+                        settings-panel.project-folder = "";
+                        settings-panel.server-name = "rdb";
+                        settings-panel.allow-writes = false;
+                        root.load-mcp-connections();
+                    }
+                    SettingsSectionHeader { label: "Register a stdio MCP server"; }
+                    if root.mcp-connections.length == 0: Text {
+                        text: "Save a connection in RDB to enable registration.";
+                        color: Tokens.text-dim; font-size: Tokens.font-sm;
+                    }
+                    McpPicker {
+                        label: "Saved connections"; options: root.mcp-connections; count: root.mcp-connection-count;
+                        pick(i, value) => { root.pick-mcp-connection(i, value); }
+                    }
+                    for row[i] in root.mcp-selected-connections: VerticalLayout {
+                        spacing: Tokens.sp1;
+                        ConnectionHeader {
+                            title: row.connection-name;
+                            server-name: settings-panel.server-name + "-" + row.server-suffix;
+                            summary: row.discovery == "Finding databases…" ? "Finding…"
+                                : row.scope-count == 0 ? "Select databases"
+                                : row.all-databases ? "All (" + row.scope-count + ")" : row.scope-count + " selected";
+                            expanded: mcp-form.expanded-connection == row.key;
+                            clicked => { mcp-form.expanded-connection = self.expanded ? "" : row.key; }
+                        }
+                        if mcp-form.expanded-connection == row.key: VerticalLayout {
+                            padding-left: Tokens.sp3;
+                            padding-right: Tokens.sp3;
+                            spacing: Tokens.sp2;
+                            ChoiceRow {
+                                label: "Database access";
+                                option-a: "All databases"; option-b: "Choose";
+                                index: row.all-databases ? 0 : 1;
+                                chosen(mode) => { root.set-mcp-all-databases(i, mode == 0); }
+                            }
+                            if row.discovery != "": Text {
+                                text: row.discovery; color: Tokens.text-dim; font-size: Tokens.font-sm; wrap: word-wrap;
+                            }
+                            if row.all-databases && row.choices.length > 0: Text {
+                                text: row.choices.length + " databases in this registration";
+                                color: Tokens.text-dim; font-size: Tokens.font-sm;
+                            }
+                            if !row.all-databases && row.choices.length > 0: DatabaseChecks {
+                                choices: row.choices;
+                                pick(j, checked) => { root.pick-mcp-database(i, j, checked); }
+                            }
+                            if !row.all-databases && row.choices.length == 0 && row.discovery != "Finding databases…": AppTextField {
+                                text: row.databases;
+                                label: "Allowed databases, separated by commas";
+                                height: 36px;
+                                edited(value) => { root.edit-mcp-databases(i, value); }
+                            }
+                        }
+                    }
+                    McpPicker {
+                        label: "Agent harnesses"; options: root.mcp-harnesses; count: root.mcp-harness-count;
+                        pick(i, value) => { root.pick-mcp-harness(i, value); }
+                    }
+                    VerticalLayout {
+                        spacing: Tokens.sp1;
+                        Text { text: "MCP server name prefix"; color: Tokens.text; font-size: Tokens.font-sm; }
+                        FormField { text <=> settings-panel.server-name; placeholder: "Server name"; height: 36px; }
+                    }
+                    ChoiceRow {
+                        label: "Registration scope";
+                        option-a: "Global";
+                        option-b: "Project";
+                        index: settings-panel.project-scope ? 1 : 0;
+                        enabled: root.mcp-harness-count == 0 || root.mcp-project-supported || settings-panel.project-scope;
+                        description: root.mcp-harness-count == 0 ? "Select an agent harness."
+                            : !root.mcp-project-supported ? "Global scope only: " + root.mcp-global-only
+                            : settings-panel.project-scope ? "Register in the selected project folder."
+                            : "Register for your account across projects.";
+                        chosen(i) => { settings-panel.project-scope = i == 1 && (root.mcp-harness-count == 0 || root.mcp-project-supported); }
+                    }
+                    if settings-panel.project-scope: VerticalLayout {
+                        spacing: Tokens.sp2;
+                        SecondaryButton {
+                            text: settings-panel.project-folder == "" ? "Choose project folder…" : "Change project folder…";
+                            clicked => { settings-panel.project-folder = root.choose-mcp-project(settings-panel.project-folder); }
+                        }
+                        if settings-panel.project-folder != "": Text { text: settings-panel.project-folder; wrap: word-wrap; color: Tokens.text; font-size: Tokens.font-sm; }
+                    }
+                    ToggleRow {
+                        checked: settings-panel.allow-writes;
+                        label: "Allow write queries";
+                        description: "Review the registration before applying these settings.";
+                        toggled => { settings-panel.allow-writes = !settings-panel.allow-writes; }
+                    }
+                    if root.can-link-cli: SecondaryButton {
+                        text: "Link rdb-cli for Terminal";
+                        clicked => { root.link-cli(); }
+                    }
+                    if root.mcp-status != "": Text { text: root.mcp-status; color: root.mcp-warning ? Tokens.warn : Tokens.text; font-size: Tokens.font-sm; wrap: word-wrap; }
+                }
                 if root.settings-tab == 3: AgentSettings {
                     section <=> root.agent-settings-section;
                     config-name <=> root.agent-config-name;
@@ -4078,7 +4207,7 @@ callback create-table-commit();
                 }
 
                 // --- done ---
-                HorizontalLayout {
+                if root.settings-tab != 4: HorizontalLayout {
                     if root.settings-tab == 0: SecondaryButton {
                         text: "Keyboard Shortcuts";
                         clicked => {
@@ -4093,6 +4222,42 @@ callback create-table-commit();
                     }
                 }
             }
+            }
+            mcp-footer := VerticalLayout {
+                visible: root.settings-tab == 4;
+                y: parent.height - settings-panel.footer-height;
+                height: settings-panel.footer-height;
+                width: parent.width;
+                padding: Tokens.sp3;
+                spacing: Tokens.sp2;
+                Rectangle { height: 1px; background: Tokens.border; }
+                property <string> missing: root.mcp-connection-count == 0 ? "Select a saved connection."
+                    : root.mcp-harness-count == 0 ? "Select an agent harness."
+                    : root.mcp-missing-database ? "Each connection needs at least one database."
+                    : settings-panel.server-name == "" ? "Enter an MCP server name."
+                    : settings-panel.project-scope && !root.mcp-project-supported ? "Choose Global or deselect these harnesses: " + root.mcp-global-only
+                    : settings-panel.project-scope && settings-panel.project-folder == "" ? "Choose a project folder." : "";
+                if mcp-footer.missing != "": Text {
+                    text: mcp-footer.missing;
+                    wrap: word-wrap;
+                    color: Tokens.text-dim;
+                    font-size: Tokens.font-sm;
+                }
+                HorizontalLayout {
+                    spacing: Tokens.sp2;
+                    Rectangle { horizontal-stretch: 1; }
+                    SecondaryButton { text: "Close"; clicked => { root.settings-open = false; } }
+                    PrimaryButton {
+                        text: "Review registration…";
+                        enabled: !root.mcp-registering && mcp-footer.missing == "";
+                        clicked => {
+                            if self.enabled {
+                                root.register-mcp(settings-panel.server-name, settings-panel.allow-writes,
+                                    settings-panel.project-scope, settings-panel.project-folder);
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -11,6 +11,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use crate::*;
 
 pub(crate) fn wire(window: &MainWindow, state: &AppState, fns: &AppFns) {
+    super::mcp_settings::wire(window, state);
     let AppState {
         store,
         settings,

@@ -66,6 +66,17 @@ impl Driver for RedisDriver {
         }
     }
 
+    async fn list_databases(&self) -> Result<Vec<String>> {
+        let mut conn = self.conn.lock().await;
+        let (_, count): (String, u32) = redis::cmd("CONFIG")
+            .arg("GET")
+            .arg("databases")
+            .query_async(&mut *conn)
+            .await
+            .map_err(|e| RdbError::Schema(e.to_string()))?;
+        Ok((0..count).map(|index| index.to_string()).collect())
+    }
+
     async fn schema(&self) -> Result<Schema> {
         // One expandable database header; keys load lazily via `containers()` the
         // first time it is expanded (mirrors Mongo's database→collection tree).

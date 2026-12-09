@@ -96,6 +96,16 @@ impl Driver for CassandraDriver {
             .map_err(|e| RdbError::Connection(e.to_string()))?;
         Ok(())
     }
+    async fn list_databases(&self) -> Result<Vec<String>> {
+        Ok(self
+            .schema()
+            .await?
+            .databases
+            .into_iter()
+            .map(|db| db.name)
+            .collect())
+    }
+
     async fn schema(&self) -> Result<Schema> {
         let res = self
             .session
