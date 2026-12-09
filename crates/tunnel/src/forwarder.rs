@@ -10,7 +10,7 @@ use rdb_core::conn::SshTunnelConfig;
 use rdb_core::error::{RdbError, Result};
 
 use crate::auth::authenticate;
-use crate::known_hosts::check_known_host;
+use crate::known_hosts::{check_known_host, host_key_order};
 
 #[derive(Clone)]
 pub struct ClientHandler {
@@ -162,7 +162,8 @@ impl SshTunnel {
     }
 
     async fn connect_and_auth(cfg: &SshTunnelConfig) -> Result<Handle<ClientHandler>> {
-        let config = russh::client::Config::default();
+        let mut config = russh::client::Config::default();
+        config.preferred.key = host_key_order(&cfg.host, cfg.port).into();
         let config = Arc::new(config);
         let key_error = Arc::new(std::sync::Mutex::new(None));
         let handler = ClientHandler::new(cfg.host.clone(), cfg.port, key_error.clone());
