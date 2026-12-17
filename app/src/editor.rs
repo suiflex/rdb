@@ -605,13 +605,12 @@ impl EditorState {
         });
         for line in &mut self.lines[start..=end] {
             let indent = line.len() - line.trim_start().len();
-            let body = line[indent..].to_string();
+            let (head, body) = line.split_at(indent);
             if body.is_empty() {
                 continue;
             }
-            let head = &line[..indent];
             *line = if all_commented {
-                let rest = body.strip_prefix(prefix).unwrap_or(&body);
+                let rest = body.strip_prefix(prefix).unwrap_or(body);
                 let rest = rest.strip_prefix(' ').unwrap_or(rest);
                 format!("{head}{rest}")
             } else {
