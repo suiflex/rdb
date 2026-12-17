@@ -47,7 +47,9 @@ struct QueryArgs {
     connection_id: String,
     #[schemars(description = "SQL, CQL, or MongoDB JSON; omit when supplying a Redis command")]
     query: Option<String>,
-    #[schemars(description = "MongoDB operation: find, aggregate, or insert")]
+    #[schemars(
+        description = "MongoDB operation: find, aggregate, insert, listIndexNames (omit query or use {}), or updateIndex (query object with name and one or more of hidden, expireAfterSeconds, prepareUnique, unique)"
+    )]
     operation: Option<String>,
     #[schemars(description = "MongoDB collection name")]
     collection: Option<String>,
@@ -364,9 +366,15 @@ fn build_query(
                 .clone()
                 .filter(|value| !value.trim().is_empty())
                 .ok_or_else(|| "MongoDB query requires collection".to_string())?;
+            if matches!(operation, "insert" | "updateIndex") && !allow_writes {
+                return Err(format!(
+                    "MongoDB {operation} requires RDB_MCP_ALLOW_WRITES=1"
+                ));
+            }
             let input: Value = serde_json::from_str(
                 args.query
                     .as_deref()
+                    .or_else(|| (operation == "listIndexNames").then_some("{}"))
                     .ok_or_else(|| "MongoDB query JSON is required".to_string())?,
             )
             .map_err(|error| format!("Invalid MongoDB JSON: {error}"))?;
@@ -384,9 +392,14 @@ fn build_query(
                     }
                     MongoKind::Aggregate(stages.clone())
                 }
-                "insert" if allow_writes => MongoKind::Insert(input),
-                "insert" => return Err("MongoDB insert requires RDB_MCP_ALLOW_WRITES=1".into()),
-                _ => return Err("MongoDB operation must be find, aggregate, or insert".into()),
+                "insert" => MongoKind::Insert(input),
+                "listIndexNames" if input == json!({}) => MongoKind::ListIndexNames,
+                "listIndexNames" => return Err("listIndexNames expects an empty object".into()),
+                "updateIndex" => {
+                    validate_index_update(&input)?;
+                    MongoKind::UpdateIndex(input)
+                }
+                _ => return Err(format!("Unknown MongoDB operation: {operation}")),
             };
             Ok(Query::Mongo(Box::new(MongoOp {
                 collection,
@@ -452,6 +465,33 @@ fn build_query(
             Ok(Query::Sql(query.to_string()))
         }
     }
+}
+
+fn validate_index_update(input: &Value) -> Result<(), String> {
+    let options = input
+        .as_object()
+        .ok_or("updateIndex requires a JSON object")?;
+    if !options
+        .get("name")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty())
+        || options.len() < 2
+    {
+        return Err("updateIndex requires an index name and at least one index option".into());
+    }
+    for (key, value) in options {
+        let valid = match key.as_str() {
+            "name" => true,
+            "hidden" | "prepareUnique" => value.is_boolean(),
+            "unique" => value == &Value::Bool(true),
+            "expireAfterSeconds" => value.as_u64().is_some_and(|ttl| ttl <= i32::MAX as u64),
+            _ => false,
+        };
+        if !valid {
+            return Err(format!("Unsupported updateIndex option or value: {key}"));
+        }
+    }
+    Ok(())
 }
 
 fn validate_sql_query(
@@ -840,6 +880,45 @@ mod tests {
             &scope
         )
         .is_err());
+    }
+
+    #[test]
+    fn mongo_index_operations_use_selected_database_and_write_permission() {
+        let scope = McpScope::default();
+        let build = |operation: &str, query: Option<Value>, writes| {
+            let args = QueryArgs {
+                connection_id: "conn-1".into(),
+                database: None,
+                operation: Some(operation.into()),
+                collection: Some("items".into()),
+                command: None,
+                query: query.map(|value| value.to_string()),
+            };
+            build_query(Engine::Mongo, &args, "catalog", writes, &scope)
+        };
+        let Query::Mongo(list) = build("listIndexNames", None, false).unwrap() else {
+            panic!()
+        };
+        assert!(matches!(list.kind, MongoKind::ListIndexNames));
+        let index = json!({"name": "by_date", "hidden": false, "expireAfterSeconds": 0});
+        assert!(build("updateIndex", Some(index.clone()), false).is_err());
+        let Query::Mongo(update) = build("updateIndex", Some(index.clone()), true).unwrap() else {
+            panic!()
+        };
+        assert_eq!(update.database.as_deref(), Some("catalog"));
+        assert_eq!(update.collection, "items");
+        assert!(matches!(update.kind, MongoKind::UpdateIndex(value) if value == index));
+        for bad in [
+            json!({"name":"a"}),
+            json!({"hidden": true}),
+            json!({"name":"a","expireAfterSeconds":-1}),
+            json!({"name":"a","expireAfterSeconds":2147483648_i64}),
+            json!({"name":"a","hidden":"true"}),
+            json!({"name":"a","unique":false}),
+            json!({"name":"a","database":"other"}),
+        ] {
+            assert!(build("updateIndex", Some(bad), true).is_err());
+        }
     }
 
     #[test]
