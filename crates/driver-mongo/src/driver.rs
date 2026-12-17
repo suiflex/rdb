@@ -389,13 +389,16 @@ impl Driver for MongoDriver {
             }
             MongoKind::UpdateIndex(index) => {
                 let database = self.client.database(&coll.namespace().db);
-                let reply = database
+                let mut reply = database
                     .run_command(doc! {
                         "collMod": coll.name(),
                         "index": json_to_document(index)?,
                     })
                     .await
                     .map_err(|e| RdbError::Query(e.to_string()))?;
+                // Replica sets and mongos add session gossip that says nothing about the index.
+                reply.remove("$clusterTime");
+                reply.remove("operationTime");
                 Ok(ResultSet::Documents(vec![document_to_json(reply)]))
             }
             MongoKind::Aggregate(stages) => {
