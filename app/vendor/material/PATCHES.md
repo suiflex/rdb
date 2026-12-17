@@ -22,3 +22,10 @@ there instead of instantiating `ToolTip`. The application's top-level overlay
 (`app/src/ui/app-window.slint`) reads `ToolTipState` and paints it above
 everything, modals included. `tooltip_offset` is kept (unused) so the public
 properties of the components do not change.
+
+## 2. Keyboard focus for icon buttons
+
+`ui/components/icon_button.slint` forwards focus to its base button so the
+connection picker can focus the reopen button when the sidebar closes.
+`FocusTouchArea` in `ui/components/state_layer.slint` clears the pressed
+state on focus loss because another control can receive the key release.

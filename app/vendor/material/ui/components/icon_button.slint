@@ -27,6 +27,7 @@ export component IconButton {
     accessible-checked: root.checked;
     accessible-action-default => { base.clicked(); }
 
+    forward-focus: base;
     base := BaseButton {
         icon: root.checked ? root.checked_icon : root.icon;
         border_radius: self.height / 2;

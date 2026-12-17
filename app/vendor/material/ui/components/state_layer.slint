@@ -90,6 +90,11 @@ export component FocusTouchArea inherits TouchArea {
 
     callback key_pressed(KeyEvent) -> EventResult;
 
+    // A click can transfer focus before this control receives key release.
+    changed has_focus => {
+        if !root.has_focus { root.enter_pressed = false; }
+    }
+
     forward_focus: focus_scope;
 
     focus_scope := FocusScope {
