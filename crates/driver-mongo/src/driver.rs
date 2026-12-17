@@ -375,6 +375,29 @@ impl Driver for MongoDriver {
                     .map_err(|e| RdbError::Query(e.to_string()))?;
                 Ok(ResultSet::Affected(1))
             }
+            MongoKind::ListIndexNames => {
+                let names = coll
+                    .list_index_names()
+                    .await
+                    .map_err(|e| RdbError::Query(e.to_string()))?;
+                Ok(ResultSet::Documents(
+                    names
+                        .into_iter()
+                        .map(|name| serde_json::json!({ "name": name }))
+                        .collect(),
+                ))
+            }
+            MongoKind::UpdateIndex(index) => {
+                let database = self.client.database(&coll.namespace().db);
+                let reply = database
+                    .run_command(doc! {
+                        "collMod": coll.name(),
+                        "index": json_to_document(index)?,
+                    })
+                    .await
+                    .map_err(|e| RdbError::Query(e.to_string()))?;
+                Ok(ResultSet::Documents(vec![document_to_json(reply)]))
+            }
             MongoKind::Aggregate(stages) => {
                 let pipeline = stages
                     .iter()

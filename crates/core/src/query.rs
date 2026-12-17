@@ -39,6 +39,8 @@ pub enum MongoKind {
     Find(Json),
     Insert(Json),
     Aggregate(Vec<Json>),
+    ListIndexNames,
+    UpdateIndex(Json),
 }
 
 #[cfg(test)]
