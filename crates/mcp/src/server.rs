@@ -48,7 +48,7 @@ struct QueryArgs {
     #[schemars(description = "SQL, CQL, or MongoDB JSON; omit when supplying a Redis command")]
     query: Option<String>,
     #[schemars(
-        description = "MongoDB operation: find, aggregate, insert, listIndexNames (omit query or use {}), or updateIndex (query object with name and one or more of hidden, expireAfterSeconds, prepareUnique, unique)"
+        description = "MongoDB operation: find, aggregate, insert, listIndexNames (omit query or use {}), or updateIndex (query object with name and one or more of hidden, expireAfterSeconds, prepareUnique, unique). prepareUnique and unique need MongoDB 6.0+; send prepareUnique: true on its own before unique: true. Setting expireAfterSeconds makes MongoDB delete expired documents."
     )]
     operation: Option<String>,
     #[schemars(description = "MongoDB collection name")]
@@ -399,7 +399,11 @@ fn build_query(
                     validate_index_update(&input)?;
                     MongoKind::UpdateIndex(input)
                 }
-                _ => return Err(format!("Unknown MongoDB operation: {operation}")),
+                _ => {
+                    return Err(format!(
+                        "Unknown MongoDB operation: {operation} (expected find, aggregate, insert, listIndexNames, or updateIndex)"
+                    ))
+                }
             };
             Ok(Query::Mongo(Box::new(MongoOp {
                 collection,
@@ -478,6 +482,10 @@ fn validate_index_update(input: &Value) -> Result<(), String> {
         || options.len() < 2
     {
         return Err("updateIndex requires an index name and at least one index option".into());
+    }
+    // MongoDB rejects prepareUnique combined with any other change (InvalidOptions).
+    if options.contains_key("prepareUnique") && options.len() > 2 {
+        return Err("updateIndex prepareUnique must be sent on its own".into());
     }
     for (key, value) in options {
         let valid = match key.as_str() {
@@ -916,9 +924,16 @@ mod tests {
             json!({"name":"a","hidden":"true"}),
             json!({"name":"a","unique":false}),
             json!({"name":"a","database":"other"}),
+            json!({"name":"a","prepareUnique":true,"hidden":false}),
         ] {
             assert!(build("updateIndex", Some(bad), true).is_err());
         }
+        assert!(build(
+            "updateIndex",
+            Some(json!({"name":"a","prepareUnique":true})),
+            true
+        )
+        .is_ok());
     }
 
     #[test]
