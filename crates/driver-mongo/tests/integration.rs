@@ -103,3 +103,90 @@ async fn connect_insert_find_aggregate_schema_against_real_mongo() {
 
     driver.close().await.unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn list_and_update_indexes_against_real_mongo() {
+    use mongodb::bson::{doc, Document};
+    use testcontainers::ImageExt;
+
+    // prepareUnique needs 6.0+; the module's default image is 5.0.
+    let container = Mongo::default().with_tag("7.0").start().await.unwrap();
+    let host = container.get_host().await.unwrap().to_string();
+    let port = container.get_host_port_ipv4(27017).await.unwrap();
+    let client = mongodb::Client::with_uri_str(format!("mongodb://{host}:{port}"))
+        .await
+        .unwrap();
+    let coll = client.database("appdb").collection::<Document>("items");
+    coll.insert_many([doc! { "sku": 1 }, doc! { "sku": 1 }])
+        .await
+        .unwrap();
+    coll.create_index(
+        mongodb::IndexModel::builder()
+            .keys(doc! { "sku": 1 })
+            .build(),
+    )
+    .await
+    .unwrap();
+
+    let cfg = ConnConfig {
+        host,
+        port,
+        user: String::new(),
+        database: Some("appdb".into()),
+        password: None,
+        sslmode: SslMode::Disable,
+        params: None,
+        ssh: None,
+    };
+    let driver = MongoDriver::connect(&cfg).await.unwrap();
+    let run = |kind| {
+        Query::Mongo(Box::new(MongoOp {
+            collection: "items".into(),
+            database: None,
+            limit: None,
+            skip: None,
+            sort: None,
+            kind,
+        }))
+    };
+    let docs = |result| match result {
+        ResultSet::Documents(docs) => docs,
+        other => panic!("expected Documents, got {other:?}"),
+    };
+
+    let names = docs(driver.query(&run(MongoKind::ListIndexNames)).await.unwrap());
+    assert_eq!(
+        names,
+        vec![
+            serde_json::json!({ "name": "_id_" }),
+            serde_json::json!({ "name": "sku_1" })
+        ]
+    );
+
+    let hidden = docs(
+        driver
+            .query(&run(MongoKind::UpdateIndex(
+                serde_json::json!({ "name": "sku_1", "hidden": true }),
+            )))
+            .await
+            .unwrap(),
+    );
+    assert_eq!(hidden[0]["hidden_new"], serde_json::json!(true));
+
+    driver
+        .query(&run(MongoKind::UpdateIndex(
+            serde_json::json!({ "name": "sku_1", "prepareUnique": true }),
+        )))
+        .await
+        .unwrap();
+    // Duplicate skus: the server refuses the conversion and nothing changes.
+    assert!(driver
+        .query(&run(MongoKind::UpdateIndex(
+            serde_json::json!({ "name": "sku_1", "unique": true }),
+        )))
+        .await
+        .is_err());
+
+    driver.close().await.unwrap();
+}
