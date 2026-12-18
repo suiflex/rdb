@@ -12,7 +12,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub(crate) fn write(path: &Path, bytes: &[u8], owner_only: bool) -> io::Result<()> {
     let path = follow_links(path)?;
     let old = match fs::metadata(&path) {
-        Ok(meta) => Some(meta.permissions()),
+        Ok(meta) => {
+            // Rename only checks directory access. Preserve the original write check.
+            if meta.is_file() {
+                OpenOptions::new().write(true).open(&path)?;
+            }
+            Some(meta.permissions())
+        }
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
