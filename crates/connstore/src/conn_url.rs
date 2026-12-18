@@ -352,6 +352,23 @@ mod tests {
     }
 
     #[test]
+    fn explicit_tls_modes_cannot_silently_fall_back() {
+        for query in [
+            "sslmode",
+            "sslmode=",
+            "sslmode=verify_full",
+            "ssl-mode=unknown",
+            "sslmode=require&ssl=%3F",
+        ] {
+            let url = format!("postgres://user@db.example/app?{query}");
+            assert!(matches!(
+                parse_conn_url(&url),
+                Err(ConnUrlError::UnsupportedSslMode(_))
+            ));
+        }
+    }
+
+    #[test]
     fn encoded_sslmode_gets_the_same_error_as_literal() {
         let literal = parse_conn_url("postgres://u@db.example/app?sslmode=verify-full");
         for query in [
