@@ -55,3 +55,6 @@ jobs:
       - run: cargo fmt -p rdb --check
       - run: cargo clippy -p rdb --all-targets -- -D warnings
       - run: cargo build -p rdb
+      - name: Test Windows update helper
+        if: runner.os == 'Windows'
+        run: cargo test -p rdb --bin rdb self_update::tests
