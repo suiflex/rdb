@@ -97,22 +97,20 @@ fn percent_decode(s: &str) -> String {
 /// Map a query-string `sslmode` value to [`SslMode`]. Recognizes the common
 /// libpq and MySQL spellings. Certificate-verifying modes are an error: rdb
 /// has no such mode, and `Require` would quietly drop the check they ask for.
-fn parse_sslmode(value: &str) -> Result<Option<SslMode>, ConnUrlError> {
+fn parse_sslmode(value: &str) -> Result<SslMode, ConnUrlError> {
     match value.to_ascii_lowercase().as_str() {
-        "disable" | "disabled" | "false" | "0" => Ok(Some(SslMode::Disable)),
-        "prefer" | "preferred" | "allow" => Ok(Some(SslMode::Prefer)),
-        "require" | "required" | "true" | "1" => Ok(Some(SslMode::Require)),
-        "verify-ca" | "verify-full" | "verify_ca" | "verify_identity" => {
-            Err(ConnUrlError::UnsupportedSslMode(value.to_owned()))
-        }
-        _ => Ok(None),
+        "disable" | "disabled" | "false" | "0" => Ok(SslMode::Disable),
+        "prefer" | "preferred" | "allow" => Ok(SslMode::Prefer),
+        "require" | "required" | "true" | "1" => Ok(SslMode::Require),
+        _ => Err(ConnUrlError::UnsupportedSslMode(value.to_owned())),
     }
 }
 
 /// The TLS mode named in a query string. The last matching key wins.
 fn query_sslmode(query: &str) -> Result<Option<SslMode>, ConnUrlError> {
     let mut sslmode = None;
-    for (k, v) in query.split('&').filter_map(|pair| pair.split_once('=')) {
+    for pair in query.split('&') {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
         // Decoded first, or `verify%2Dfull` would slip past the check.
         let (k, v) = (percent_decode(k), percent_decode(v));
         // `ssl-mode` is the MySQL Shell / Connector URI spelling.
@@ -120,7 +118,7 @@ fn query_sslmode(query: &str) -> Result<Option<SslMode>, ConnUrlError> {
             .iter()
             .any(|key| k.eq_ignore_ascii_case(key))
         {
-            sslmode = parse_sslmode(&v)?;
+            sslmode = Some(parse_sslmode(&v)?);
         }
     }
     Ok(sslmode)
