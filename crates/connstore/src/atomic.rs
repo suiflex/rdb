@@ -135,6 +135,19 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"old");
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn read_only_target_survives_in_a_writable_directory() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, b"old").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o400)).unwrap();
+        let err = write(&path, b"new", false).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(&path).unwrap(), b"old");
+    }
+
     #[test]
     fn concurrent_writes_to_one_file_do_not_collide() {
         let dir = tempfile::tempdir().unwrap();
