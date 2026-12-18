@@ -340,12 +340,12 @@ param([int]$ParentPid, [string]$OldPath, [string]$NewPath)
 try { Wait-Process -Id $ParentPid -Timeout 15 -ErrorAction SilentlyContinue } catch {}
 $ok = $false
 for ($i = 0; $i -lt 10; $i++) {
-    try { Move-Item -Path $NewPath -Destination $OldPath -Force; $ok = $true; break }
+    try { Move-Item -LiteralPath $NewPath -Destination $OldPath -Force -ErrorAction Stop; $ok = $true; break }
     catch { Start-Sleep -Milliseconds 500 }
 }
-if ($ok) { Start-Process -FilePath $OldPath }
-Remove-Item -Path $NewPath -ErrorAction SilentlyContinue
-Remove-Item -Path $PSCommandPath -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $PSCommandPath -ErrorAction SilentlyContinue
+if (!$ok) { exit 1 }
+Start-Process -FilePath $OldPath
 "#;
 
 #[cfg(target_os = "windows")]
