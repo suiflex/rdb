@@ -462,6 +462,29 @@ mod tests {
     }
     use super::*;
 
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn failed_windows_swap_preserves_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("finish.ps1");
+        let staged = dir.path().join("new.exe");
+        let installed = dir.path().join("missing").join("old.exe");
+        std::fs::write(&staged, b"download").unwrap();
+        std::fs::write(&script, FINISH_SCRIPT).unwrap();
+        let status = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(&script)
+            .args(["-ParentPid", "2147483647", "-OldPath"])
+            .arg(&installed)
+            .arg("-NewPath")
+            .arg(&staged)
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(1));
+        assert!(!script.exists());
+        assert_eq!(std::fs::read(staged).unwrap(), b"download");
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn swap_paths_exchanges_both_directories() {
