@@ -4,7 +4,7 @@ import { AppIcon, AppIcons } from "icons.slint";
 import { PaletteItem } from "structs.slint";
 import { ScrollView } from "std-widgets.slint";
 import {
-    Elevation, IconButton as MaterialIconButton,
+    IconButton as MaterialIconButton,
     MaterialPalette, MaterialStyleMetrics, MaterialTypography, StateLayer, StateLayerArea, Switch, Icon,
     MenuItem as MaterialMenuItem, SegmentedButton,
     NavigationItem as MaterialNavigationItem
@@ -43,7 +43,7 @@ export component AppTextField {
     layout := VerticalLayout {
         spacing: MaterialStyleMetrics.spacing_4;
         Rectangle {
-            border-radius: 8px;
+            border-radius: Tokens.radius;
             border-width: root.has-focus ? 2px : 1px;
             border-color: root.highlight;
             background: MaterialPalette.surface_container_low;
@@ -247,7 +247,7 @@ export component SettingsSectionHeader inherits VerticalLayout {
     Text {
         text: root.label;
         color: Tokens.text-dim;
-        font-size: Tokens.font-xs;
+        font-size: Tokens.font-sm;
         font-weight: Tokens.weight-emphasis;
     }
     Rectangle { height: 1px; background: Tokens.border; }
@@ -338,7 +338,7 @@ export component SelectBox {
     Rectangle {
         // Match the outlined text fields while retaining the engine brand logo.
         clip: true;
-        border-radius: 8px;
+        border-radius: Tokens.radius;
         border-width: 1px;
         border-color: ta.has-hover ? MaterialPalette.outline : MaterialPalette.outline_variant;
         background: MaterialPalette.surface_container_low;
@@ -383,7 +383,7 @@ export component SelectBox {
             background: MaterialPalette.surface_container_high;
             border-width: 1px;
             border-color: MaterialPalette.outline_variant;
-            border-radius: MaterialStyleMetrics.border_radius_12;
+            border-radius: Tokens.radius-lg;
             clip: true;
             drop-shadow-blur: 16px;
             drop-shadow-color: MaterialPalette.shadow.with-alpha(0.35);
@@ -576,7 +576,7 @@ component AppDropDown {
     StateLayer {
         width: 100%;
         height: 100%;
-        border-radius: 8px;
+        border-radius: Tokens.radius;
         background: MaterialPalette.on_surface;
         has-hover: touch-area.has-hover;
         enabled: root.enabled;
@@ -607,7 +607,7 @@ component AppDropDown {
                 width: 100%;
                 height: min(max(root.item-height, root.items.length * root.item-height), 6 * root.item-height);
                 background: MaterialPalette.surface_container_high;
-                border-radius: MaterialStyleMetrics.border_radius_12;
+                border-radius: Tokens.radius-lg;
                 border-width: 1px;
                 border-color: MaterialPalette.outline_variant;
                 clip: true;
@@ -700,7 +700,7 @@ export component OutlineChip inherits Rectangle {
     in property <color> tint: Tokens.ok;
     height: 20px;
     width: label.preferred-width + 2 * MaterialStyleMetrics.padding_8;
-    border-radius: self.height / 2;
+    border-radius: Tokens.radius;
     border-width: 1px;
     border-color: tint.with-alpha(0.55);
     background: tint.with-alpha(0.08);
@@ -720,7 +720,7 @@ export component PrimaryButton inherits StateLayerArea {
     in property <image> icon;
     in property <string> text;
     color: MaterialPalette.on_primary;
-    border-radius: 8px;
+    border-radius: Tokens.radius;
     min-width: max(MaterialStyleMetrics.size_32, content.min-width);
     min-height: MaterialStyleMetrics.size_32;
     accessible-role: button;
@@ -728,9 +728,11 @@ export component PrimaryButton inherits StateLayerArea {
     accessible-label: root.text == "" ? root.tooltip : root.text;
     accessible-action-default => { root.clicked(); }
     tooltip-offset: root.height / 2 + MaterialStyleMetrics.icon_size_18 / 2 + MaterialStyleMetrics.padding_14;
-    elevation := Elevation {
+    Rectangle {
         border-radius: root.border-radius;
-        background: MaterialPalette.primary;
+        background: root.enabled ? (root.pressed || root.enter-pressed || root.has-hover ? Tokens.accent-hover : Tokens.accent) : transparent;
+        border-width: root.has-focus ? 2px : 0px;
+        border-color: MaterialPalette.on_primary;
         width: 100%;
         height: 100%;
     }
@@ -757,14 +759,6 @@ export component PrimaryButton inherits StateLayerArea {
             overflow: clip;
         }
     }
-    states [
-        disabled when !root.enabled : {
-            elevation.background: transparent;
-        }
-        hover when root.has-hover && !root.pressed && !root.enter-pressed : {
-            elevation.level: 1;
-        }
-    ]
 }
 
 // App-owned compact outlined action button.
@@ -772,7 +766,7 @@ export component SecondaryButton inherits StateLayerArea {
     in property <image> icon;
     in property <string> text;
     color: MaterialPalette.on_surface;
-    border-radius: 8px;
+    border-radius: Tokens.radius;
     min-width: max(MaterialStyleMetrics.size_32, content.min-width);
     min-height: MaterialStyleMetrics.size_32;
     accessible-role: button;
@@ -818,7 +812,7 @@ export component SecondaryButton inherits StateLayerArea {
 export component DangerButton inherits StateLayerArea {
     in property <string> text;
     color: Tokens.error;
-    border-radius: 8px;
+    border-radius: Tokens.radius;
     min-width: label.preferred-width + 2 * MaterialStyleMetrics.padding_14;
     preferred-width: self.min-width;
     min-height: MaterialStyleMetrics.size_32;
@@ -845,9 +839,10 @@ export component TextButton inherits StateLayerArea {
     in property <image> icon;
     in property <string> text;
     in property <bool> inverse;
-    color: root.enabled ? (root.inverse ? MaterialPalette.inverse_primary : MaterialPalette.primary)
-        : MaterialPalette.on_surface;
-    border-radius: root.height / 2;
+    property <color> action-color: root.inverse ? MaterialPalette.inverse_primary
+        : root.has-hover || root.has-focus ? Tokens.accent : Tokens.text;
+    color: root.enabled ? root.action-color : MaterialPalette.on_surface;
+    border-radius: Tokens.radius;
     min-width: max(MaterialStyleMetrics.size_32, content.min-width);
     min-height: MaterialStyleMetrics.size_32;
     accessible-role: button;
@@ -864,13 +859,13 @@ export component TextButton inherits StateLayerArea {
         alignment: center;
         if root.icon.width > 0 && root.icon.height > 0: Icon {
             source: root.icon;
-            colorize: root.enabled ? (root.inverse ? MaterialPalette.inverse_primary : MaterialPalette.primary)
+            colorize: root.enabled ? root.action-color
                 : MaterialPalette.on_surface.with-alpha(MaterialPalette.disable_opacity);
             width: MaterialStyleMetrics.icon_size_18;
         }
         Text {
             text: root.text;
-            color: root.enabled ? (root.inverse ? MaterialPalette.inverse_primary : MaterialPalette.primary)
+            color: root.enabled ? root.action-color
                 : MaterialPalette.on_surface.with-alpha(MaterialPalette.disable_opacity);
             font-size: MaterialTypography.label_large.font_size;
             font-weight: MaterialTypography.label_large.font_weight;
@@ -926,7 +921,7 @@ export component FormField {
     forward-focus: tf;
     Rectangle {
         clip: true;
-        border-radius: 8px;
+        border-radius: Tokens.radius;
         tf := AppTextField {
             width: 100%;
             height: 100%;
@@ -959,13 +954,26 @@ export component KeyCap inherits Rectangle {
 export component SearchCommandPill inherits Rectangle {
     in property <string> placeholder: "Search or run a command...";
     callback activated;
+    accessible-role: button;
+    accessible-label: root.placeholder;
+    accessible-action-default => { root.activated(); }
+    forward-focus: keyboard;
+    keyboard := FocusScope {
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
+    }
     height: 34px;
-    border-radius: 8px;
+    border-radius: Tokens.radius;
     // surface-container-high maps to the titlebar chrome itself, which made the
     // pill vanish into the bar; one step lighter plus an outline keeps it found.
     background: MaterialPalette.surface_container;
-    border-width: 1px;
-    border-color: MaterialPalette.outline_variant;
+    border-width: keyboard.has-focus ? 2px : 1px;
+    border-color: keyboard.has-focus ? Tokens.accent : MaterialPalette.outline_variant;
     StateLayer {
         width: 100%;
         height: 100%;
@@ -1007,22 +1015,38 @@ export component BreadcrumbChip inherits Rectangle {
     in property <bool> show-dot: false;
     in property <color> dot-color: Tokens.ok;
     in property <bool> caret: false;
+    in property <bool> interactive: true;
     in property <bool> mono: false;
     in property <string> tooltip;            // optional hover label
     callback clicked;
+    accessible-role: button;
+    accessible-enabled: root.interactive;
+    accessible-label: root.text;
+    accessible-action-default => { if root.interactive { root.clicked(); } }
+    forward-focus: keyboard;
+    keyboard := FocusScope {
+        enabled: root.interactive;
+        key-pressed(event) => {
+            if event.text == "\n" || event.text == " " {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
     // 40px like every titlebar control (Material buttons can't go lower).
     height: 30px;
     width: content.preferred-width + 2 * MaterialStyleMetrics.padding_10;
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: MaterialPalette.outline_variant;
-    background: MaterialPalette.surface_container_low;
+    border-radius: Tokens.radius;
+    border-width: keyboard.has-focus ? 2px : 0px;
+    border-color: Tokens.accent;
+    background: transparent;
     StateLayer {
         width: 100%;
         height: 100%;
         background: MaterialPalette.on_surface;
         border-radius: root.border-radius;
-        has-hover: ta.has-hover;
+        has-hover: root.interactive && ta.has-hover;
         enabled: true;
     }
     content := HorizontalLayout {
@@ -1053,6 +1077,7 @@ export component BreadcrumbChip inherits Rectangle {
         }
     }
     ta := TooltipArea {
+        enabled: root.interactive;
         tip: root.tooltip;
         clicked => { root.clicked(); }
     }
@@ -1072,21 +1097,11 @@ export component FooterTabs {
     HorizontalLayout {
         for item[i] in root.items: Rectangle {
             width: 96px;
-            StateLayer {
-                x: 4px;
-                y: 6px;
-                width: parent.width - 8px;
-                height: parent.height - 12px;
-                border-radius: self.height / 2;
-                background: MaterialPalette.on_surface;
-                has-hover: tab-ta.has-hover;
-                enabled: true;
-            }
             label := Text {
                 text: item.text;
                 color: i == root.current ? MaterialPalette.primary : MaterialPalette.on_surface_variant;
                 font-size: MaterialTypography.title_small.font_size;
-                font-weight: MaterialTypography.title_small.font_weight;
+                font-weight: i == root.current ? Tokens.weight-emphasis : 400;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
@@ -1099,7 +1114,14 @@ export component FooterTabs {
                 border-top-right-radius: 3px;
                 background: MaterialPalette.primary;
             }
-            tab-ta := TouchArea {
+            tab-ta := StateLayerArea {
+                color: Tokens.text;
+                border-radius: Tokens.radius;
+                accessible-role: AccessibleRole.tab;
+                accessible-label: item.text;
+                accessible-checkable: true;
+                accessible-checked: i == root.current;
+                accessible-action-default => { if i != root.current { root.picked(i); } }
                 clicked => {
                     if i != root.current {
                         root.picked(i);
@@ -1135,7 +1157,7 @@ export component TagChip inherits Rectangle {
     in property <string> text;
     height: MaterialStyleMetrics.size_32;
     width: label.preferred-width + 2 * MaterialStyleMetrics.padding_12;
-    border-radius: self.height / 2;
+    border-radius: Tokens.radius;
     background: MaterialPalette.surface_container_highest;
     label := Text {
         text: root.text;
@@ -1271,7 +1293,7 @@ export component FilterField {
     // completion list below can still hang outside it.
     Rectangle {
         clip: true;
-        border-radius: 8px;
+        border-radius: Tokens.radius;
         tf := AppTextField {
             width: 100%;
             height: 100%;

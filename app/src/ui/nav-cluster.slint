@@ -77,8 +77,13 @@ export component NavCluster inherits HorizontalLayout {
 
     // draggable vertical splitter (sidebar width) — leading edge when mirrored
     if root.sidebar-visible && root.mirror: splitter-l := Rectangle {
-        width: 1px;
-        background: split-l-area.has-hover || split-l-area.pressed ? Tokens.accent : Tokens.border;
+        width: 5px;
+        background: Tokens.sidebar;
+        Rectangle {
+            x: 0px;
+            width: split-l-area.has-hover || split-l-area.pressed ? 2px : 1px;
+            background: split-l-area.has-hover || split-l-area.pressed ? Tokens.accent : Tokens.border;
+        }
         split-l-area := TouchArea {
             mouse-cursor: col-resize;
             moved => {
@@ -93,7 +98,7 @@ export component NavCluster inherits HorizontalLayout {
         }
     }
 
-    // `sidebar-w` still covers rail + card, as when the rail lived in here.
+    // `sidebar-w` still covers rail + tree, as when the rail lived in here.
     if root.sidebar-visible && !root.sidebar-rail: HorizontalLayout {
         horizontal-stretch: 0;
         min-width: root.sidebar-w - 76px;
@@ -194,8 +199,13 @@ export component NavCluster inherits HorizontalLayout {
 
     // draggable vertical splitter — trailing edge when the sidebar is on the left
     if root.sidebar-visible && !root.mirror: splitter-r := Rectangle {
-        width: 1px;
-        background: split-r-area.has-hover || split-r-area.pressed ? Tokens.accent : Tokens.border;
+        width: 5px;
+        background: Tokens.sidebar;
+        Rectangle {
+            x: parent.width - self.width;
+            width: split-r-area.has-hover || split-r-area.pressed ? 2px : 1px;
+            background: split-r-area.has-hover || split-r-area.pressed ? Tokens.accent : Tokens.border;
+        }
         split-r-area := TouchArea {
             mouse-cursor: col-resize;
             moved => {

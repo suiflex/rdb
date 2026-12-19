@@ -829,9 +829,9 @@ export component WorkArea inherits Rectangle {
                             height: 24px;
                             border-radius: Tokens.radius;
                             border-width: 1px;
-                            border-color: Tokens.border-strong;
+                            border-color: limit-input.has-focus ? Tokens.accent : Tokens.border-strong;
                             background: Tokens.card;
-                            TextInput {
+                            limit-input := TextInput {
                                 x: 0;
                                 width: parent.width;
                                 text <=> root.limit-text;
@@ -845,18 +845,11 @@ export component WorkArea inherits Rectangle {
                             }
                         }
                     }
-                    Rectangle {
-                        width: 22px;
-                        height: 22px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: Tokens.radius;
-                        background: prev-ta.has-hover && root.can-prev ? Tokens.border : transparent;
-                        Text {
+                    VerticalLayout {
+                        alignment: center;
+                        TextButton {
                             text: "‹";
-                            color: root.can-prev ? Tokens.text : Tokens.text-ghost;
-                            font-size: 14px;
-                        }
-                        prev-ta := TouchArea {
+                            tooltip: "Previous page";
                             enabled: root.can-prev;
                             clicked => { root.prev-page(); }
                         }
@@ -870,18 +863,11 @@ export component WorkArea inherits Rectangle {
                         font-family: Tokens.mono;
                         vertical-alignment: center;
                     }
-                    Rectangle {
-                        width: 22px;
-                        height: 22px;
-                        y: (parent.height - self.height) / 2;
-                        border-radius: Tokens.radius;
-                        background: next-ta.has-hover && root.can-next ? Tokens.border : transparent;
-                        Text {
+                    VerticalLayout {
+                        alignment: center;
+                        TextButton {
                             text: "›";
-                            color: root.can-next ? Tokens.text : Tokens.text-ghost;
-                            font-size: 14px;
-                        }
-                        next-ta := TouchArea {
+                            tooltip: "Next page";
                             enabled: root.can-next;
                             clicked => { root.next-page(); }
                         }
@@ -889,6 +875,7 @@ export component WorkArea inherits Rectangle {
                 }
                 if !root.browse-mode: Text {
                     text: root.result-status;
+                    overflow: elide;
                     color: Tokens.text-dim;
                     font-size: Tokens.font-sm;
                     vertical-alignment: center;
@@ -945,7 +932,7 @@ export component WorkArea inherits Rectangle {
                         color: root.conn-status == "error" ? Tokens.error
                             : root.conn-status == "connecting" ? Tokens.warn
                             : root.conn-status == "offline" ? Tokens.text-dim
-                            : root.status-error ? Tokens.error : Tokens.ok;
+                            : root.status-error ? Tokens.error : Tokens.text-dim;
                         font-size: Tokens.font-sm;
                         font-family: Tokens.mono;
                         vertical-alignment: center;

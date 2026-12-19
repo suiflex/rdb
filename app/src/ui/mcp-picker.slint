@@ -27,20 +27,21 @@ export component ConnectionHeader inherits StateLayerArea {
     accessible-label: title + ", " + server-name + ", " + summary;
     accessible-action-default => { root.clicked(); }
     color: Tokens.text;
-    border-radius: 8px;
-    height: 52px;
+    border-radius: Tokens.radius;
+    height: 48px;
     Rectangle {
-        background: root.has-hover || root.has-focus ? Tokens.chrome : Tokens.card;
+        background: root.expanded ? Tokens.accent-tint
+            : root.has-hover || root.has-focus ? Tokens.chrome : transparent;
         border-color: root.has-focus ? Tokens.accent : Tokens.border;
-        border-width: 1px;
-        border-radius: 8px;
+        border-width: root.has-focus ? 1px : 0px;
+        border-radius: Tokens.radius;
         HorizontalLayout {
             padding-left: Tokens.sp3; padding-right: Tokens.sp3; spacing: Tokens.sp2;
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
-                Text { text: root.title; font-weight: 600; color: Tokens.text; overflow: elide; }
-                Text { text: root.server-name; color: Tokens.text-dim; font-size: Tokens.font-sm; overflow: elide; }
+                Text { text: root.title; font-weight: Tokens.weight-emphasis; color: root.expanded ? Tokens.on-tint : Tokens.text; overflow: elide; }
+                Text { text: root.server-name; font-family: Tokens.mono; color: Tokens.text-dim; font-size: Tokens.font-sm; overflow: elide; }
             }
             Text { text: root.summary; color: Tokens.text-dim; font-size: Tokens.font-sm; vertical-alignment: center; horizontal-stretch: 0; }
             Text { text: root.expanded ? "▴" : "▾"; color: Tokens.text-dim; vertical-alignment: center; horizontal-stretch: 0; }
@@ -61,6 +62,7 @@ export component McpPicker inherits VerticalLayout {
     }
     if root.expanded && root.options.length > 0: VerticalLayout {
         spacing: Tokens.sp1;
+        padding-left: Tokens.sp3;
         SecondaryButton {
             text: root.count == root.options.length ? "Clear selection" : "Select all";
             clicked => { root.pick(-1, root.count != root.options.length); }
