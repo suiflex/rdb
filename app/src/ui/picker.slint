@@ -9,97 +9,13 @@ import {
 import { AppIcon } from "icons.slint";
 import { ConnItem, KvRow, TopLevelGroup } from "structs.slint";
 import { ScrollView } from "std-widgets.slint";
-import { ElevatedCard, MaterialPalette, MaterialTypography, StateLayer } from "@material";
+import { MaterialPalette, MaterialTypography, StateLayer } from "@material";
 
-// Social badges: Product Hunt launch + GitHub star, plus supported-engine
-// trust badges ("Works with"). Shared between the empty state and the
-// selected-connection detail panel so both keep the bottom of the panel
-// from going empty.
-component SocialBanner {
+component PickerFooter {
     callback open-url(string);
 
     VerticalLayout {
-        spacing: Tokens.sp4;
-        // Drawn as pills (not the remote SVG, which the UI can't render).
-        HorizontalLayout {
-            alignment: center;
-            spacing: Tokens.sp2;
-            Rectangle {
-                height: 32px;
-                horizontal-stretch: 0;
-                border-radius: self.height / 2;
-                border-width: 1px;
-                border-color: Tokens.border;
-                StateLayer {
-                    width: 100%;
-                    height: 100%;
-                    background: MaterialPalette.on_surface;
-                    border-radius: parent.border-radius;
-                    has-hover: ph-ta.has-hover;
-                    enabled: true;
-                }
-                HorizontalLayout {
-                    padding-left: Tokens.sp3;
-                    padding-right: Tokens.sp3;
-                    spacing: Tokens.sp2;
-                    alignment: center;
-                    Text {
-                        text: "P";
-                        color: #DA552F;
-                        font-size: 15px;
-                        font-weight: 800;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        text: "Product Hunt";
-                        color: Tokens.text;
-                        font-size: Tokens.font-md;
-                        vertical-alignment: center;
-                    }
-                }
-                ph-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.open-url("https://www.producthunt.com/products/rdb"); }
-                }
-            }
-            Rectangle {
-                height: 32px;
-                horizontal-stretch: 0;
-                border-radius: self.height / 2;
-                border-width: 1px;
-                border-color: Tokens.border;
-                StateLayer {
-                    width: 100%;
-                    height: 100%;
-                    background: MaterialPalette.on_surface;
-                    border-radius: parent.border-radius;
-                    has-hover: gh-ta.has-hover;
-                    enabled: true;
-                }
-                HorizontalLayout {
-                    padding-left: Tokens.sp3;
-                    padding-right: Tokens.sp3;
-                    spacing: Tokens.sp2;
-                    alignment: center;
-                    Text {
-                        text: "★";
-                        color: Tokens.warn;
-                        font-size: 15px;
-                        vertical-alignment: center;
-                    }
-                    Text {
-                        text: "Star on GitHub";
-                        color: Tokens.text;
-                        font-size: Tokens.font-md;
-                        vertical-alignment: center;
-                    }
-                }
-                gh-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.open-url("https://github.com/suiflex/rdb"); }
-                }
-            }
-        }
+        spacing: Tokens.sp1;
         // Real brand marks, full color — unlike DbBadge (the sidebar/picker
         // badge), which is deliberately monochrome. SQL Server has no
         // official mark shipped with the app, so it's a text label instead
@@ -108,14 +24,14 @@ component SocialBanner {
             spacing: Tokens.sp1;
             alignment: center;
             Text {
-                text: "Works with";
-                color: Tokens.text-faint;
+                text: "Supported databases";
+                color: Tokens.text-dim;
                 font-size: Tokens.font-xs;
                 horizontal-alignment: center;
             }
             HorizontalLayout {
                 alignment: center;
-                spacing: Tokens.sp3;
+                spacing: Tokens.sp2;
                 Image {
                     source: @image-url("icons/brand/postgres.svg");
                     width: 18px;
@@ -178,10 +94,21 @@ component SocialBanner {
                 }
                 Text {
                     text: "SQL Server";
-                    color: Tokens.text-faint;
+                    color: Tokens.text-dim;
                     font-size: Tokens.font-xs;
                     vertical-alignment: center;
                 }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            TextButton {
+                text: "GitHub";
+                clicked => { root.open-url("https://github.com/suiflex/rdb"); }
+            }
+            TextButton {
+                text: "Product Hunt";
+                clicked => { root.open-url("https://www.producthunt.com/products/rdb"); }
             }
         }
     }
@@ -263,6 +190,7 @@ export component ConnPicker inherits Rectangle {
         // beside the detail panel so it never overlaps its content.
         VerticalLayout {
             visible: root.sidebar-hidden;
+            width: root.sidebar-hidden ? 56px : 0px;
             padding: Tokens.sp2;
             alignment: start;
             reopen := IconButton {
@@ -278,7 +206,7 @@ export component ConnPicker inherits Rectangle {
         // ================= left: flat native connection tree =================
         Rectangle {
             visible: !root.sidebar-hidden;
-            width: 500px;
+            width: root.sidebar-hidden ? 0px : 400px;
             background: Tokens.sidebar;
 
             // Right hairline separating the connection tree from the detail canvas
@@ -292,35 +220,15 @@ export component ConnPicker inherits Rectangle {
             VerticalLayout {
                 spacing: 0px;
 
-                // ----- top bar: [+] + Search input (TablePlus layout) -----
                 HorizontalLayout {
-                    padding-left: Tokens.sp4;
-                    padding-right: Tokens.sp4;
-                    padding-top: Tokens.sp3;
-                    padding-bottom: Tokens.sp2;
+                    padding: Tokens.sp3;
                     spacing: Tokens.sp2;
-                    VerticalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: 34px;
-                            height: 34px;
-                            border-radius: 8px;
-                            background: add-top-ta.has-hover ? MaterialPalette.on_surface.with-alpha(0.08) : transparent;
-                            AppIcon {
-                                name: "plus";
-                                size: 16px;
-                                color: Tokens.text-dim;
-                            }
-                            add-top-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.add-clicked(); }
-                            }
-                        }
-                    }
                     search := FilterField {
                         horizontal-stretch: 1;
                         height: 36px;
-                        placeholder: "Search for connection...";
+                        placeholder: "Filter connections";
+                        clearable: true;
+                        submitted => { root.filter(search.text); }
                         edited(t) => { root.filter(t); }
                     }
                     VerticalLayout {
@@ -347,6 +255,13 @@ export component ConnPicker inherits Rectangle {
                         spacing: 2px;
                         alignment: start;
 
+                        if search.text != "" && root.connections.length == 0: Text {
+                            text: "No matching connections";
+                            font-size: Tokens.font-sm;
+                            color: Tokens.text-dim;
+                            height: 32px;
+                            vertical-alignment: center;
+                        }
                         for grp[gi] in root.connections: Rectangle {
                             height: gwrap.preferred-height;
                             background: transparent;
@@ -382,7 +297,7 @@ export component ConnPicker inherits Rectangle {
                             if item.is-header: Rectangle {
                                 width: parent.width;
                                 height: parent.height;
-                                border-radius: 7px;
+                                border-radius: Tokens.radius;
                                 background: hdr-ta.has-hover ? MaterialPalette.on_surface.with-alpha(0.05) : transparent;
                                 hdr-ta := TouchArea {
                                     // `item.group` is the raw-case key stored on
@@ -426,29 +341,12 @@ export component ConnPicker inherits Rectangle {
                                             animate transform-rotation { duration: 180ms; easing: ease-in-out; }
                                         }
                                     }
-                                    // Circular group badge (TablePlus-style warm orange ring + icon)
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Rectangle {
-                                            width: 26px;
-                                            height: 26px;
-                                            border-radius: 13px;
-                                            border-width: 1.5px;
-                                            border-color: #E08A3C;
-                                            background: #E08A3C.with-alpha(0.14);
-                                            AppIcon {
-                                                name: "database";
-                                                size: 12px;
-                                                color: #E08A3C;
-                                            }
-                                        }
-                                    }
                                     VerticalLayout {
                                         alignment: center;
                                         Text {
                                             text: item.name;
                                             color: Tokens.text;
-                                            font-size: 14px;
+                                            font-size: Tokens.font-sm;
                                             font-weight: 600;
                                             vertical-alignment: center;
                                         }
@@ -516,25 +414,25 @@ export component ConnPicker inherits Rectangle {
 
                             // --- connection row --- (selected-conn = store index)
                             if !item.is-header: Rectangle {
-                                // Only the selected row fills — solid brand color
-                                // so it dominates the list (CodexBar-style). Idle
-                                // rows stay plain (engine color still reads from
-                                // the badge square); hover gets a faint tint.
-                                property <color> tint: item.has-custom-color ? item.color : Tokens.db-color(item.engine);
                                 property <bool> selected: item.index == root.selected-conn;
                                 x: 2px;
                                 y: 1px;
                                 width: parent.width - 4px;
                                 height: parent.height - 2px;
-                                border-radius: 7px;
-                                background: selected ? (item.has-custom-color ? item.color : Tokens.accent)
+                                border-radius: Tokens.radius;
+                                background: selected ? Tokens.accent-tint
                                     : row-ta.has-hover ? MaterialPalette.on_surface.with-alpha(0.06)
                                     : transparent;
                                 animate background { duration: Tokens.fade; }
                                 border-width: grip-ta.pressed ? 1px : 0px;
                                 border-color: Tokens.accent;
-                                drop-shadow-blur: grip-ta.pressed ? 14px : 0;
-                                drop-shadow-color: #00000055;
+                                if selected: Rectangle {
+                                    x: 0;
+                                    y: 0;
+                                    height: parent.height;
+                                    width: Tokens.selection-bar-w;
+                                    background: Tokens.accent;
+                                }
 
                                 row-ta := TouchArea {
                                     clicked => { root.select-conn(item.index); }
@@ -568,7 +466,7 @@ export component ConnPicker inherits Rectangle {
                                             AppIcon {
                                                 name: "grip";
                                                 size: 12px;
-                                                color: selected ? white.with-alpha(0.7) : Tokens.text-faint;
+                                                color: selected ? Tokens.on-tint : Tokens.text-faint;
                                             }
                                             grip-ta := TouchArea {
                                                 mouse-cursor: grab;
@@ -602,12 +500,9 @@ export component ConnPicker inherits Rectangle {
                                     }
                                     VerticalLayout {
                                         alignment: center;
-                                        // ring keeps the same-color badge visible
-                                        // on the solid selected fill
                                         DbBadge {
                                             engine: item.engine;
                                             size: 28px;
-                                            circular: true;
                                             fill: item.has-custom-color ? item.color : Tokens.db-color(item.engine);
                                         }
                                     }
@@ -617,14 +512,14 @@ export component ConnPicker inherits Rectangle {
                                         horizontal-stretch: 1;
                                         Text {
                                             text: item.name;
-                                            color: selected ? white : Tokens.text;
+                                            color: selected ? Tokens.on-tint : Tokens.text;
                                             font-size: Tokens.font-md;
                                             font-weight: Tokens.weight-emphasis;
                                             overflow: elide;
                                         }
                                         Text {
                                             text: item.subline;
-                                            color: selected ? white.with-alpha(0.75) : Tokens.text-dim;
+                                            color: selected ? Tokens.on-tint : Tokens.text-dim;
                                             font-size: Tokens.font-xs;
                                             font-family: Tokens.mono;
                                             overflow: elide;
@@ -636,7 +531,7 @@ export component ConnPicker inherits Rectangle {
                                     }
                                     if item.ssh-enabled: VerticalLayout {
                                         alignment: center;
-                                        OutlineChip { text: "SSH"; tint: #38bdf8; }
+                                        OutlineChip { text: "SSH"; tint: Tokens.on-tint; }
                                     }
                                     if item.env-tag-label != "": VerticalLayout {
                                         alignment: center;
@@ -665,8 +560,8 @@ export component ConnPicker inherits Rectangle {
                                             Text {
                                                 text: item.favorite ? "★" : "☆";
                                                 color: item.favorite
-                                                    ? #f5b301
-                                                    : (selected ? white.with-alpha(0.8) : Tokens.text-faint);
+                                                    ? Tokens.warn
+                                                    : (selected ? Tokens.on-tint : Tokens.text-faint);
                                                 font-size: 15px;
                                                 horizontal-alignment: center;
                                                 vertical-alignment: center;
@@ -708,7 +603,7 @@ export component ConnPicker inherits Rectangle {
                             // Same Material text button as Export beside it, so
                             // both footer actions share one hover shape.
                             TextButton {
-                                text: "+ New Connection";
+                                text: "New connection";
                                 clicked => { root.add-clicked(); }
                             }
                         }
@@ -749,52 +644,54 @@ export component ConnPicker inherits Rectangle {
             horizontal-stretch: 1;
 
             if root.selected-conn < 0: VerticalLayout {
-                alignment: center;
+                padding: Tokens.sp4;
                 spacing: Tokens.sp4;
-                HorizontalLayout {
-                    alignment: center;
-                    Image {
-                        source: @image-url("../../assets/icon.svg");
-                        width: 72px;
-                        height: 72px;
-                        image-fit: contain;
-                        opacity: 0.9;
-                    }
+                Rectangle { vertical-stretch: 1; }
+                Text {
+                    text: search.text == "" && root.connections.length == 0 ? "No saved connections" : "Select a connection";
+                    color: Tokens.text;
+                    font-size: Tokens.font-md + 5px;
+                    font-weight: Tokens.weight-emphasis;
+                    horizontal-alignment: center;
                 }
                 Text {
-                    text: root.error == "" ? "Select a connection" : root.error;
-                    color: root.error == "" ? Tokens.text-faint : Tokens.error;
+                    text: root.error != "" ? root.error
+                        : search.text != "" && root.connections.length == 0 ? "Clear the filter or try another name."
+                        : root.connections.length == 0 ? "Add a connection to open a database."
+                        : "Double-click a connection to open it.";
+                    color: root.error == "" ? Tokens.text-dim : Tokens.error;
                     font-size: Tokens.font-md;
                     horizontal-alignment: center;
+                    wrap: word-wrap;
                 }
                 // Primary action: create a new connection.
                 HorizontalLayout {
                     alignment: center;
                     PrimaryButton {
-                        text: "+ New Connection";
+                        text: "New connection";
                         clicked => { root.add-clicked(); }
                     }
                 }
-                SocialBanner { open-url(url) => { root.open-url(url); } }
+                Rectangle { vertical-stretch: 1; }
+                PickerFooter { open-url(url) => { root.open-url(url); } }
             }
 
             if root.selected-conn >= 0: VerticalLayout {
                 spacing: 0;
 
                 VerticalLayout {
-                    padding: 34px;
-                    padding-top: 32px;
-                    spacing: Tokens.sp6;
+                    padding: Tokens.sp6;
+                    spacing: Tokens.sp4;
                     alignment: start;
                     vertical-stretch: 1;
-                    max-width: 560px;
+                    max-width: 680px;
 
                     // ----- header row -----
                     HorizontalLayout {
                         spacing: Tokens.sp4;
                         DbBadge {
                             engine: root.sel-engine;
-                            size: 44px;
+                            size: 40px;
                             fill: root.sel-has-custom-color ? root.sel-color : Tokens.db-color(root.sel-engine);
                         }
                         VerticalLayout {
@@ -805,6 +702,7 @@ export component ConnPicker inherits Rectangle {
                                 alignment: start;
                                 Text {
                                     text: root.sel-name;
+                                    overflow: elide;
                                     color: Tokens.text;
                                     font-size: 18px;
                                     font-weight: 700;
@@ -816,7 +714,7 @@ export component ConnPicker inherits Rectangle {
                                 }
                                 if root.sel-ssh-enabled: VerticalLayout {
                                     alignment: center;
-                                    OutlineChip { text: "SSH"; tint: #38bdf8; }
+                                    OutlineChip { text: "SSH"; tint: Tokens.on-tint; }
                                 }
                                 if root.sel-env-tag-label != "": VerticalLayout {
                                     alignment: center;
@@ -825,33 +723,32 @@ export component ConnPicker inherits Rectangle {
                             }
                             Text {
                                 text: root.sel-sub;
+                                overflow: elide;
                                 color: Tokens.text-dim;
                                 font-size: Tokens.font-md;
                             }
                         }
-                        Rectangle { horizontal-stretch: 1; }
-                        VerticalLayout {
-                            alignment: center;
-                            HorizontalLayout {
-                                spacing: Tokens.sp2;
-                                PrimaryButton {
-                                    text: root.connecting ? "Connecting…" : "Connect";
-                                    enabled: !root.connecting;
-                                    clicked => { root.connect-clicked(root.selected-conn); }
-                                }
-                                if root.connecting: SecondaryButton {
-                                    text: "Cancel";
-                                    clicked => { root.cancel-connect(); }
-                                }
-                                SecondaryButton {
-                                    text: "Test";
-                                    clicked => { root.test-clicked(root.selected-conn); }
-                                }
-                                SecondaryButton {
-                                    text: "Edit";
-                                    clicked => { root.edit-clicked(root.selected-conn); }
-                                }
-                            }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: Tokens.sp2;
+                        PrimaryButton {
+                            text: root.connecting ? "Connecting…" : "Connect";
+                            enabled: !root.connecting;
+                            clicked => { root.connect-clicked(root.selected-conn); }
+                        }
+                        if root.connecting: SecondaryButton {
+                            text: "Cancel";
+                            clicked => { root.cancel-connect(); }
+                        }
+                        SecondaryButton {
+                            text: "Test";
+                            clicked => { root.test-clicked(root.selected-conn); }
+                        }
+                        SecondaryButton {
+                            text: "Edit";
+                            clicked => { root.edit-clicked(root.selected-conn); }
                         }
                     }
 
@@ -863,26 +760,19 @@ export component ConnPicker inherits Rectangle {
                         wrap: word-wrap;
                     }
 
-                    // ----- key/value card -----
                     Rectangle {
-                        border-radius: Tokens.radius-lg;
-                        border-width: 1px;
-                        border-color: Tokens.border;
-                        background: Tokens.card;
                         height: kv-col.preferred-height;
                         clip: true;
                         kv-col := VerticalLayout {
-                            for row[ri] in root.sel-rows: Rectangle {
+                            for row in root.sel-rows: Rectangle {
                                 height: 33px;
-                                if ri > 0: Rectangle {
+                                Rectangle {
                                     y: 0;
                                     height: 1px;
                                     width: parent.width;
                                     background: Tokens.border;
                                 }
                                 HorizontalLayout {
-                                    padding-left: 20px;
-                                    padding-right: 20px;
                                     Text {
                                         width: 105px;
                                         text: row.k;
@@ -892,6 +782,7 @@ export component ConnPicker inherits Rectangle {
                                     }
                                     Text {
                                         text: row.v;
+                                        overflow: elide;
                                         color: Tokens.text;
                                         font-size: Tokens.font-md;
                                         font-family: Tokens.mono;
@@ -909,10 +800,7 @@ export component ConnPicker inherits Rectangle {
                         for t in root.sel-tags: TagChip { text: t; }
                     }
 
-                    // Keeps the panel from going empty below the detail
-                    // content, matching the empty-state's bottom banner.
                     Rectangle { vertical-stretch: 1; }
-                    SocialBanner { open-url(url) => { root.open-url(url); } }
                 }
 
                 // ----- footer status -----
@@ -920,10 +808,11 @@ export component ConnPicker inherits Rectangle {
                 Rectangle {
                     height: 46px;
                     HorizontalLayout {
-                        padding-left: 34px;
+                        padding-left: Tokens.sp6;
                         Text {
                             text: root.sel-footer;
-                            color: Tokens.text-faint;
+                            overflow: elide;
+                            color: Tokens.text-dim;
                             font-size: Tokens.font-sm;
                             vertical-alignment: center;
                         }

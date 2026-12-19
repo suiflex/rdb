@@ -198,22 +198,23 @@ export component QueryPane inherits Rectangle {
         // browse actions — parity with the primary pane.
         if root.browse-mode: Rectangle {
             // 40px Material buttons; the Mongo filter adds a 56px text field.
-            height: root.result-kind == 1 ? 64px : 48px;
-            background: Tokens.canvas;
+            height: root.result-kind == 1 ? 64px : 44px;
+            background: Tokens.chrome;
+            Rectangle { y: parent.height - 1px; height: 1px; background: Tokens.border; }
             HorizontalLayout {
                 padding-left: Tokens.sp3;
                 padding-right: Tokens.sp3;
                 spacing: Tokens.sp3;
 
-                // "+ Filter" dashed chip
+                // Column filter toggle
                 VerticalLayout {
                     alignment: center;
                     Rectangle {
                         height: 32px;
                         width: fl.preferred-width + 2 * Tokens.sp3;
-                        border-radius: self.height / 2;
+                        border-radius: Tokens.radius;
                         border-width: 1px;
-                        border-color: Tokens.border-strong;
+                        border-color: root.filter-open ? Tokens.accent : Tokens.border-strong;
                         background: root.filter-open ? Tokens.accent-tint : Tokens.card;
                         StateLayer {
                             width: 100%;
@@ -224,7 +225,7 @@ export component QueryPane inherits Rectangle {
                             enabled: true;
                         }
                         fl := Text {
-                            text: "+ Filter";
+                            text: root.filter-open ? "Hide filters" : "Filter";
                             color: root.filter-open ? Tokens.on-tint : Tokens.text-dim;
                             font-size: Tokens.font-sm;
                             font-weight: 500;
@@ -422,7 +423,7 @@ export component QueryPane inherits Rectangle {
                     }
                 }
                 Rectangle {
-                    height: 48px;
+                    height: 44px;
                     background: Tokens.chrome;
                     Rectangle {
                         y: parent.height - 1px;
@@ -639,7 +640,7 @@ export component QueryPane inherits Rectangle {
                 Rectangle { height: 1px; background: Tokens.border; }
                 // results header strip
                 HorizontalLayout {
-                    height: 48px; // fits the 40px Material text button
+                    height: 42px;
                     padding-left: Tokens.sp3;
                     padding-right: Tokens.sp3;
                     spacing: Tokens.sp2;
@@ -654,7 +655,8 @@ export component QueryPane inherits Rectangle {
                     // only place a copy or an export reports what it did.
                     results-meta := Text {
                         text: root.results-meta;
-                        color: Tokens.text-faint;
+                        overflow: elide;
+                        color: Tokens.text-dim;
                         font-size: Tokens.font-sm;
                         font-family: Tokens.mono;
                         vertical-alignment: center;
@@ -775,7 +777,11 @@ export component QueryPane inherits Rectangle {
         // draggable splitter: grow/shrink the editor vs the results (SQL tabs)
         if (!root.browse-mode || root.browse-editor-open) && !root.fn-mode && !root.results-collapsed: Rectangle {
             height: 6px;
-            background: split-ta.has-hover || split-ta.pressed ? Tokens.accent : Tokens.chrome;
+            background: Tokens.canvas;
+            Rectangle {
+                height: split-ta.has-hover || split-ta.pressed ? 2px : 1px;
+                background: split-ta.has-hover || split-ta.pressed ? Tokens.accent : Tokens.border-strong;
+            }
             split-ta := TouchArea {
                 mouse-cursor: row-resize;
                 moved => {
@@ -1022,17 +1028,18 @@ export component QueryPane inherits Rectangle {
             if root.view-mode == 0 && (root.browse-mode || root.sql-view-mode == 0) && root.sql-view-mode != 2
                 && root.result-kind == 0 && root.cells.length == 0
                 && !root.status-error && !root.query-running: VerticalLayout {
+                property <bool> awaiting-query: !root.browse-mode && root.result-status == "" && root.results-meta == "" && root.col-count == 0;
                 alignment: center;
                 spacing: Tokens.sp2;
                 Text {
-                    text: "No rows";
+                    text: parent.awaiting-query ? "Run a query" : "No rows";
                     color: Tokens.text-dim;
                     font-size: Tokens.font-md;
                     horizontal-alignment: center;
                 }
                 Text {
-                    text: root.browse-mode && !root.read-only
-                        ? "Table is empty — “+ Row” inserts one"
+                    text: parent.awaiting-query ? "Results appear here after execution."
+                        : root.browse-mode ? (root.read-only ? "No rows match this table or filter." : "Use + Row to insert a record.")
                         : "The query returned no rows";
                     color: Tokens.text-faint;
                     font-size: Tokens.font-sm;

@@ -145,12 +145,13 @@ export component TabularGrid inherits Rectangle {
             height: Tokens.grid-header-h;
             Rectangle {
                 width: 44px;
-                background: Tokens.canvas;
+                background: Tokens.chrome;
                 Rectangle { width: 1px; x: parent.width - 1px; background: Tokens.border; }
             }
             for col[c] in root.columns: Rectangle {
                 width: root.col-widths.length > c ? root.col-widths[c] : 140px;
-                background: Tokens.canvas;
+                background: root.sorted-col == c ? Tokens.accent-tint
+                    : header-ta.has-hover ? Tokens.editor-line : Tokens.chrome;
                 clip: true;
                 HorizontalLayout {
                     padding-left: Tokens.sp2;
@@ -160,7 +161,7 @@ export component TabularGrid inherits Rectangle {
                     Text {
                         vertical-alignment: center;
                         text: col.name;
-                        color: Tokens.text;
+                        color: root.sorted-col == c ? Tokens.on-tint : Tokens.text;
                         font-family: Tokens.mono;
                         font-size: Tokens.font-sm;
                         font-weight: Tokens.weight-emphasis;
@@ -169,7 +170,7 @@ export component TabularGrid inherits Rectangle {
                     Text {
                         vertical-alignment: center;
                         text: col.type-name;
-                        color: Tokens.text-faint;
+                        color: Tokens.text-dim;
                         font-family: Tokens.mono;
                         font-size: Tokens.font-xs;
                     }
@@ -184,7 +185,8 @@ export component TabularGrid inherits Rectangle {
                     }
                 }
                 // header (minus the resize handle): click sorts, drag reorders
-                TouchArea {
+                header-ta := TouchArea {
+                    mouse-cursor: pointer;
                     width: parent.width - 5px;
                     x: 0;
                     property <bool> dragging;
@@ -221,7 +223,7 @@ export component TabularGrid inherits Rectangle {
                     }
                 }
             }
-            Rectangle { horizontal-stretch: 1; background: Tokens.canvas; }
+            Rectangle { horizontal-stretch: 1; background: Tokens.chrome; }
         }
         Rectangle { height: 1px; background: Tokens.border-strong; }
 
@@ -305,9 +307,9 @@ export component TabularGrid inherits Rectangle {
             property <bool> row-inserted: root.cells[r * root.col-count].state == 3;
             background: row-deleted ? Tokens.error-tint
                 : row-inserted ? Tokens.ok-tint
-                : r == root.selected-row ? Tokens.accent-tint.with-alpha(0.55)
-                : row-ta.has-hover ? Tokens.chrome.with-alpha(0.6)
-                : transparent;
+                : r == root.selected-row ? Tokens.accent-tint.with-alpha(0.75)
+                : row-ta.has-hover ? Tokens.chrome
+                : mod(r, 2) == 1 ? Tokens.chrome.with-alpha(0.35) : transparent;
             // Empty: the Flickables own the wheel now; this only tracks hover.
             row-ta := TouchArea { }
             HorizontalLayout {
@@ -320,7 +322,8 @@ export component TabularGrid inherits Rectangle {
                         x: 0;
                         width: parent.width - Tokens.sp2;
                         text: r + 1;
-                        color: Tokens.text-faint;
+                        color: r == root.selected-row ? Tokens.accent : Tokens.text-faint;
+                        font-weight: r == root.selected-row ? Tokens.weight-emphasis : 400;
                         font-family: Tokens.mono;
                         font-size: Tokens.font-xs;
                     }
@@ -344,7 +347,7 @@ export component TabularGrid inherits Rectangle {
                         && r <= max(root.range-anchor-row, root.selected-row);
                     width: root.col-widths.length > c ? root.col-widths[c] : 140px;
                     clip: true;
-                    background: in-range ? Tokens.accent-tint.with-alpha(0.3) : transparent;
+                    background: in-range ? Tokens.accent.with-alpha(0.12) : transparent;
                     cell-ta := TouchArea {
                         // Row under the pointer, even once the drag has moved past
                         // this cell's own row bounds (mouse-y then falls outside

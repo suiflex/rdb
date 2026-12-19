@@ -6,7 +6,7 @@ import { TreeNode } from "structs.slint";
 import { AppMenu, DbBadge, FilterField, IconButton, KeyCap, Tooltip, Shortcut } from "components.slint";
 import { AppIcon } from "icons.slint";
 import { ScrollView } from "std-widgets.slint";
-import { CircularProgressIndicator, MaterialPalette, MaterialStyleMetrics } from "@material";
+import { CircularProgressIndicator } from "@material";
 
 export component Sidebar inherits Rectangle {
     in property <[TreeNode]> tree;
@@ -72,25 +72,8 @@ export component Sidebar inherits Rectangle {
         }
     }
 
-    // Gutter in the rail's strip colour, so the card reads as a panel with no
-    // shadow of its own: an elevation shadow drew a line between the card and
-    // the active rail tile that joins it.
     background: Tokens.sidebar;
-
-    // Sidebar on the right (rail beyond it on the right edge).
     in property <bool> mirror;
-
-    // Flush against the connections rail so the active rail tile runs
-    // straight into the card (the notch); the gutter stays on the other side.
-    card := Rectangle {
-        background: MaterialPalette.surface;
-        border-radius: 10px;
-        border-width: 1px;
-        border-color: Tokens.border;
-        x: Tokens.sp2;
-        y: Tokens.sp2;
-        width: parent.width - 2 * Tokens.sp2;
-        height: parent.height - 2 * Tokens.sp2;
 
     VerticalLayout {
         spacing: 0;
@@ -108,13 +91,24 @@ export component Sidebar inherits Rectangle {
                     width: t.preferred-width + 20px;
                     height: 26px;
                     y: (parent.height - self.height) / 2;
-                    border-radius: 6px;
-                    background: root.mode == m ? Tokens.border-strong
+                    border-radius: Tokens.radius;
+                    background: root.mode == m ? Tokens.accent-tint
                         : (mt.has-hover ? Tokens.border : transparent);
+                    border-color: Tokens.accent;
+                    border-width: tab-focus.has-focus ? 1px : 0px;
+                    tab-focus := FocusScope {
+                        key-pressed(e) => {
+                            if e.text == Key.Return || e.text == " " {
+                                root.mode-changed(m);
+                                return accept;
+                            }
+                            return reject;
+                        }
+                    }
                     t := Text {
                         text: label;
-                        color: root.mode == m ? Tokens.text
-                            : (mt.has-hover ? Tokens.text-dim : Tokens.text-faint);
+                        color: root.mode == m ? Tokens.on-tint
+                            : (mt.has-hover ? Tokens.text : Tokens.text-dim);
                         font-size: Tokens.font-md;
                         font-weight: root.mode == m ? Tokens.weight-emphasis : 400;
                         horizontal-alignment: center;
@@ -136,7 +130,7 @@ export component Sidebar inherits Rectangle {
             padding-right: Tokens.sp3;
             padding-bottom: Tokens.sp2;
             fld := FilterField {
-                placeholder: root.mode == 1 ? "Filter queries..." : "Filter items...";
+                placeholder: root.mode == 1 ? "Filter queries" : root.mode == 2 ? "Filter history" : "Filter items";
                 trailing-cap: root.mode == 0 ? Shortcut.primary + Shortcut.separator + "P" : "";
                 edited(t) => { root.filter-tree(t); }
             }
@@ -155,6 +149,14 @@ export component Sidebar inherits Rectangle {
                 spacing: 0;
                 alignment: start;
 
+                if !root.tree-loading && (root.mode == 0 ? root.tree.length : root.query-tree.length) == 0: Text {
+                    height: 36px;
+                    color: Tokens.text-dim;
+                    text: fld.text != "" ? "No matches" : root.mode == 1 ? "No saved queries"
+                        : root.mode == 2 ? "No query history" : "No items to display";
+                    font-size: Tokens.font-sm;
+                    vertical-alignment: center;
+                }
                 for node[i] in root.mode == 0 ? root.tree : root.query-tree: Rectangle {
                     property <bool> is-category: node.kind == "category" || node.kind == "qcat";
                     property <bool> is-database: node.kind == "database";
@@ -167,7 +169,7 @@ export component Sidebar inherits Rectangle {
                         || (is-query && node.expanded);
                     property <bool> is-table-target: is-container && node.label == root.table-menu-label && root.table-menu-label != "";
                     height: is-category ? 28px : 26px;
-                    border-radius: 6px;
+                    border-radius: Tokens.radius;
                     border-width: is-table-target ? 1.5px : 0px;
                     border-color: Tokens.accent;
                     background: is-active || is-table-target ? Tokens.accent-tint
@@ -437,18 +439,16 @@ export component Sidebar inherits Rectangle {
                         padding-left: Tokens.sp3;
                         padding-right: Tokens.sp2;
                         Text {
-                            text: "schema: " + root.schema-name;
+                            text: root.schema-name == "" ? "Select schema" : "Schema · " + root.schema-name;
                             color: Tokens.text;
                             font-size: Tokens.font-sm;
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                             overflow: elide;
                         }
-                        Text {
-                            text: "⇅";
-                            color: Tokens.text-faint;
-                            font-size: Tokens.font-sm;
-                            vertical-alignment: center;
+                        VerticalLayout {
+                            alignment: center;
+                            AppIcon { name: "caret"; size: 12px; color: Tokens.text-dim; }
                         }
                     }
                     schema-ta := TouchArea {
@@ -464,7 +464,6 @@ export component Sidebar inherits Rectangle {
                 }
             }
         }
-    }
     }
 
     history-menu := PopupWindow {

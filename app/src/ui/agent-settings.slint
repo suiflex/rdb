@@ -1,7 +1,7 @@
 import { Tokens } from "tokens.slint";
 import { FooterTabs, FormField, IconButton, PrimaryButton, SecondaryButton, SelectBox, SettingsSectionHeader, TextButton, ToggleRow } from "components.slint";
 import { AppIcon } from "icons.slint";
-import { TextEdit } from "std-widgets.slint";
+import { AgentTextEdit } from "agent-panel.slint";
 
 export component AgentSettings inherits VerticalLayout {
     in-out property <int> section: 0;
@@ -59,7 +59,14 @@ export component AgentSettings inherits VerticalLayout {
         for name in root.config-options: Rectangle {
             height: 36px;
             border-radius: Tokens.radius;
-            background: name == root.config-choice ? Tokens.accent-tint : Tokens.card;
+            background: name == root.config-choice ? Tokens.accent-tint : transparent;
+            if name == root.config-choice: Rectangle {
+                x: 0;
+                width: Tokens.selection-bar-w;
+                y: Tokens.sp1;
+                height: parent.height - 2 * self.y;
+                background: Tokens.accent;
+            }
             HorizontalLayout {
                 spacing: Tokens.sp1;
                 TextButton {
@@ -83,11 +90,6 @@ export component AgentSettings inherits VerticalLayout {
             }
         }
         SettingsSectionHeader { label: root.config-editing ? "Edit model" : "New model"; }
-        if root.config-editing: Text {
-            text: "Editing " + root.config-choice;
-            color: Tokens.text-dim;
-            font-size: Tokens.font-xs;
-        }
         FormField { text <=> root.config-name; placeholder: "Configuration name"; height: 36px; }
         SelectBox {
             model: ["OpenAI", "Anthropic", "Gemini", "DeepSeek", "Qwen", "MiniMax",
@@ -161,15 +163,17 @@ export component AgentSettings inherits VerticalLayout {
         spacing: Tokens.sp2;
         SettingsSectionHeader { label: "Assistant behavior"; }
         Text { text: "Global instructions"; color: Tokens.text; font-size: Tokens.font-sm; }
-        TextEdit {
+        AgentTextEdit {
             height: 72px;
             text: root.global-instructions;
             edited => { root.global-instructions = self.text; }
             wrap: word-wrap;
             font-size: Tokens.font-sm;
         }
-        FormField { text <=> root.max-turns; placeholder: "Maximum Agent turns (5–500)"; height: 36px; }
-        FormField { text <=> root.max-api-retries; placeholder: "Maximum API retries (0–10)"; height: 36px; }
+        Text { text: "Maximum Agent turns (5–500)"; color: Tokens.text; font-size: Tokens.font-sm; }
+        FormField { text <=> root.max-turns; placeholder: "5–500"; height: 36px; }
+        Text { text: "Maximum API retries (0–10)"; color: Tokens.text; font-size: Tokens.font-sm; }
+        FormField { text <=> root.max-api-retries; placeholder: "0–10"; height: 36px; }
         ToggleRow {
             label: "Share result preview";
             description: "Send up to 5 rows of the latest result to the model provider as context.";
@@ -200,7 +204,7 @@ export component AgentSettings inherits VerticalLayout {
                 clicked => { root.delete-template(); } }
         }
         FormField { text <=> root.template-name; placeholder: "Template name"; height: 36px; }
-        TextEdit {
+        AgentTextEdit {
             height: 96px;
             text: root.template-content;
             edited => { root.template-content = self.text; }

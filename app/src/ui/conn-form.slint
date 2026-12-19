@@ -34,14 +34,10 @@ component FormLabel inherits Text {
     vertical-alignment: center;
 }
 
-// Small caps divider heading, same idiom as the group headers in
-// picker.slint, so the dialog's sections read consistently with the rest
-// of the app rather than inventing a new label style.
 component SectionLabel inherits Text {
-    color: Tokens.text-faint;
-    font-size: Tokens.font-xs;
-    font-weight: 700;
-    letter-spacing: 0.8px;
+    color: Tokens.text;
+    font-size: Tokens.font-md;
+    font-weight: Tokens.weight-emphasis;
 }
 
 export component ConnForm inherits Rectangle {
@@ -114,14 +110,14 @@ export component ConnForm inherits Rectangle {
     if root.open: TouchArea { clicked => { root.cancel(); } }
 
     if root.open: Rectangle {
-        width: min(520px, parent.width - 2 * Tokens.sp4);
+        width: min(560px, parent.width - 2 * Tokens.sp4);
         // Hug the rows, but never past the window: the 56px Material fields
         // make the full form taller than a small window, so it scrolls.
         height: min(form-col.preferred-height, parent.height - 2 * Tokens.sp4);
         x: (parent.width - self.width) / 2;
         y: max(Tokens.sp4, (parent.height - self.height) / 2);
         border-radius: Tokens.modal-radius;
-        background: MaterialPalette.surface_container_high;
+        background: Tokens.card;
         drop-shadow-blur: 24px;
         drop-shadow-offset-y: 8px;
         drop-shadow-color: MaterialPalette.shadow.with-alpha(0.3);
@@ -135,13 +131,16 @@ export component ConnForm inherits Rectangle {
             padding-bottom: Tokens.sp4;
             spacing: Tokens.sp3;
 
-            Text {
-                text: (root.edit-mode ? "Edit " : "") + root.f-engine + " connection";
-                color: Tokens.text;
-                font-size: Tokens.font-md;
-                font-weight: Tokens.weight-emphasis;
-                horizontal-alignment: center;
+            HorizontalLayout {
+                padding-left: Tokens.sp4;
+                Text {
+                    text: (root.edit-mode ? "Edit " : "New ") + root.f-engine + " connection";
+                    color: Tokens.text;
+                    font-size: Tokens.font-md + 3px;
+                    font-weight: Tokens.weight-emphasis;
+                }
             }
+            Rectangle { height: 1px; background: Tokens.border; }
 
         ScrollView {
             vertical-stretch: 1;
@@ -157,11 +156,6 @@ export component ConnForm inherits Rectangle {
                 FormLabel { text: "Name"; }
                 FormField { horizontal-stretch: 1; text <=> root.f-name; }
             }
-
-            Rectangle { height: Tokens.sp3; }
-            SectionLabel { text: "CONNECTION"; }
-            Rectangle { height: 1px; background: Tokens.border; }
-            Rectangle { height: Tokens.sp1; }
 
             HorizontalLayout {
                 spacing: Tokens.sp2;
@@ -288,7 +282,7 @@ export component ConnForm inherits Rectangle {
             if root.f-engine != "SQLite": HorizontalLayout {
                 height: 24px;
                 alignment: space-between;
-                SectionLabel { text: "SSH TUNNEL"; vertical-alignment: center; }
+                SectionLabel { text: "SSH tunnel"; vertical-alignment: center; }
                 Toggle {
                     checked: root.f-ssh-enabled;
                     toggled => { root.f-ssh-enabled = !root.f-ssh-enabled; }
@@ -368,7 +362,7 @@ export component ConnForm inherits Rectangle {
             }
 
             Rectangle { height: Tokens.sp3; }
-            SectionLabel { text: "APPEARANCE"; }
+            SectionLabel { text: "Organization"; }
             Rectangle { height: 1px; background: Tokens.border; }
             Rectangle { height: Tokens.sp1; }
 
@@ -393,22 +387,23 @@ export component ConnForm inherits Rectangle {
 
             HorizontalLayout {
                 spacing: Tokens.sp2;
-                FormLabel { text: "ENV"; }
+                FormLabel { text: "Environment"; }
                 HorizontalLayout {
                     spacing: Tokens.sp1;
                     for name[i] in EnvSwatches.names: Rectangle {
-                        height: 20px;
+                        height: 24px;
                         width: label.preferred-width + 2 * Tokens.sp2;
-                        border-radius: self.height / 2;
-                        background: name == root.f-env-tag ? EnvSwatches.colors[i] : transparent;
+                        border-radius: Tokens.radius;
+                        background: name == root.f-env-tag ? EnvSwatches.colors[i].with-alpha(0.16) : transparent;
                         border-width: 1px;
-                        border-color: EnvSwatches.colors[i].with-alpha(0.55);
+                        border-color: name == root.f-env-tag ? EnvSwatches.colors[i] : Tokens.border-strong;
                         label := Text {
                             text: name;
-                            color: name == root.f-env-tag ? Tokens.card : EnvSwatches.colors[i];
-                            font-size: 9px;
-                            font-weight: 700;
-                            letter-spacing: 0.8px;
+                            color: name == root.f-env-tag ? Tokens.text : Tokens.text-dim;
+                            font-size: Tokens.font-xs;
+                            font-weight: name == root.f-env-tag ? Tokens.weight-emphasis : 400;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
                         }
                         TouchArea { clicked => { root.f-env-tag = name; } }
                     }
@@ -480,7 +475,7 @@ export component ConnForm inherits Rectangle {
 
                 if root.test-busy || root.test-result != "": Text {
                     text: root.test-busy ? "Testing connection…" : root.test-result;
-                    color: root.test-ok ? Tokens.ok : Tokens.text-dim;
+                    color: root.test-busy ? Tokens.text-dim : root.test-ok ? Tokens.ok : Tokens.error;
                     font-size: Tokens.font-sm;
                     horizontal-alignment: center;
                     wrap: word-wrap;
@@ -488,15 +483,15 @@ export component ConnForm inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: Tokens.sp2;
+                    if root.edit-mode: DangerButton { text: "Delete"; clicked => { root.delete-requested(); } }
                     Rectangle { horizontal-stretch: 1; }
                     SecondaryButton {
                         text: "Test";
                         enabled: !root.test-busy;
                         clicked => { root.test-conn(); }
                     }
-                    PrimaryButton { text: "Save"; clicked => { root.save(); } }
                     SecondaryButton { text: "Cancel"; clicked => { root.cancel(); } }
-                    if root.edit-mode: DangerButton { text: "Delete"; clicked => { root.delete-requested(); } }
+                    PrimaryButton { text: "Save"; clicked => { root.save(); } }
                 }
             }
         }
@@ -513,7 +508,7 @@ export component ConnForm inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 height: confirm-box.preferred-height;
                 border-radius: Tokens.modal-radius;
-                background: MaterialPalette.surface_container_high;
+                background: Tokens.card;
                 drop-shadow-blur: 24px;
                 drop-shadow-offset-y: 8px;
                 drop-shadow-color: MaterialPalette.shadow.with-alpha(0.3);

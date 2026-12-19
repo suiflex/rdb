@@ -188,6 +188,9 @@ export component CodeEditor inherits Rectangle {
                         // gutter: fold-arrow slot (left) + line number (right)
                         Rectangle {
                             width: root.gutter-w;
+                            background: li == root.cursor-line || li == root.error-line
+                                ? transparent : Tokens.chrome.with-alpha(0.45);
+                            Rectangle { x: parent.width - 1px; width: 1px; background: Tokens.border; }
                             HorizontalLayout {
                                 padding-right: 6px;
                                 spacing: 2px;
@@ -220,7 +223,7 @@ export component CodeEditor inherits Rectangle {
                                     color: li == root.error-line ? Tokens.error
                                         : (root.error-from >= 0 && li >= root.error-from
                                             && li <= root.error-to) ? Tokens.error.with-alpha(0.55)
-                                        : li == root.cursor-line ? Tokens.text : Tokens.text-ghost;
+                                        : li == root.cursor-line ? Tokens.accent : Tokens.text-faint;
                                     font-family: Tokens.mono;
                                     font-size: Tokens.font-sm;
                                     font-weight: li == root.error-line ? 700
@@ -248,7 +251,7 @@ export component CodeEditor inherits Rectangle {
                                 width: root.charw * span.cols;
                                 height: 100%;
                                 clip: true;
-                                background: span.sel ? Tokens.accent.with-alpha(0.18) : transparent;
+                                background: span.sel ? Tokens.accent.with-alpha(0.24) : transparent;
                                 Text {
                                     x: 0;
                                     vertical-alignment: center;

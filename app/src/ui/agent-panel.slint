@@ -1,8 +1,80 @@
+import { StateLayerArea } from "@material";
 import { Tokens } from "tokens.slint";
 import { AgentMessage } from "structs.slint";
 import { BreadcrumbChip, DangerButton, IconButton, PrimaryButton, SecondaryButton, SelectBox, TooltipArea } from "components.slint";
 import { AppIcon } from "icons.slint";
-import { ScrollView, TextEdit } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
+
+// The standard TextEdit follows the OS palette even when RDB overrides it.
+export component AgentTextEdit inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder-text;
+    in property <length> font-size <=> input.font-size;
+    in property <TextWrap> wrap <=> input.wrap;
+    callback edited();
+    callback key-pressed(KeyEvent) -> EventResult;
+    forward-focus: input;
+    horizontal-stretch: 1;
+    background: Tokens.card;
+    border-radius: Tokens.radius;
+    border-color: input.has-focus ? Tokens.accent : Tokens.border-strong;
+    border-width: 1px;
+    accessible-role: text-input;
+    accessible-value <=> root.text;
+    accessible-placeholder-text: root.placeholder-text;
+    accessible-action-set-value(value) => { root.text = value; root.edited(); }
+
+    ContextMenuArea {
+        Menu {
+            MenuItem { title: "Cut"; activated => { input.cut(); } }
+            MenuItem { title: "Copy"; activated => { input.copy(); } }
+            MenuItem { title: "Paste"; activated => { input.paste(); } }
+            MenuItem { title: "Select All"; activated => { input.select-all(); } }
+        }
+        view := ScrollView {
+            x: Tokens.sp3;
+            y: Tokens.sp2;
+            width: parent.width - 2 * self.x;
+            height: parent.height - 2 * self.y;
+            viewport-width: self.visible-width;
+            viewport-height: max(self.visible-height, measure.preferred-height);
+            measure := Text {
+                width: view.visible-width;
+                text: root.text + "\n";
+                font-size: root.font-size;
+                wrap: root.wrap;
+                visible: false;
+                accessible-role: none;
+            }
+            input := TextInput {
+                width: view.visible-width;
+                height: view.viewport-height;
+                color: Tokens.text;
+                selection-background-color: Tokens.accent-tint;
+                selection-foreground-color: Tokens.on-tint;
+                single-line: false;
+                page-height: view.visible-height;
+                accessible-role: none;
+                edited => { root.edited(); }
+                key-pressed(event) => { root.key-pressed(event) }
+                cursor-position-changed(pos) => {
+                    view.viewport-y = clamp(view.viewport-y, -pos.y,
+                        max(0px, view.visible-height - 1.5 * root.font-size) - pos.y);
+                }
+            }
+            if root.text == "" && input.preedit-text == "": Text {
+                x: 0px;
+                y: 0px;
+                width: view.visible-width;
+                text: root.placeholder-text;
+                font-size: root.font-size;
+                wrap: root.wrap;
+                color: Tokens.text-dim;
+                accessible-role: none;
+            }
+        }
+    }
+}
 
 component MarkdownText inherits Rectangle {
     in property <styled-text> formatted;
@@ -62,9 +134,6 @@ component ContextChip inherits Rectangle {
     in property <string> icon;
     in property <string> text;
     min-height: 36px;
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: Tokens.border;
     HorizontalLayout {
         padding-left: Tokens.sp2;
         padding-right: Tokens.sp2;
@@ -84,50 +153,61 @@ component ContextChip inherits Rectangle {
     }
 }
 
-component ModeSegment inherits Rectangle {
+component ModeSegment inherits StateLayerArea {
     in property <string> text;
     in property <bool> active;
-    callback clicked;
     preferred-width: label.preferred-width + 2 * Tokens.sp2;
-    border-radius: 6px;
-    background: root.active ? Tokens.accent-tint : area.has-hover ? Tokens.border : transparent;
+    border-radius: Tokens.radius;
+    color: Tokens.accent;
     accessible-role: tab;
     accessible-label: root.text;
     accessible-checked: root.active;
     accessible-action-default => { root.clicked(); }
-    label := Text {
-        text: root.text;
-        color: root.active ? Tokens.on-tint : Tokens.text-dim;
-        font-size: Tokens.font-sm;
-        font-weight: root.active ? Tokens.weight-emphasis : 400;
+    Rectangle {
+        border-radius: Tokens.radius;
+        border-width: root.has-focus ? 1px : 0px;
+        border-color: Tokens.accent;
+        background: root.active ? Tokens.accent-tint : transparent;
+        label := Text {
+            text: root.text;
+            color: root.active ? Tokens.on-tint : Tokens.text-dim;
+            font-size: Tokens.font-sm;
+            font-weight: root.active ? Tokens.weight-emphasis : 400;
+        }
     }
-    area := TouchArea { clicked => { root.clicked(); } }
 }
 
-// One empty-state suggestion: a full-width outlined row.
-component StarterChip inherits Rectangle {
+component StarterChip inherits StateLayerArea {
     in property <string> text;
-    callback clicked;
     height: 36px;
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: Tokens.border;
-    background: area.has-hover ? Tokens.card : transparent;
+    border-radius: Tokens.radius;
+    color: Tokens.accent;
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
-    HorizontalLayout {
-        padding-left: Tokens.sp3;
-        padding-right: Tokens.sp3;
-        Text {
-            text: root.text;
-            color: Tokens.text;
-            font-size: Tokens.font-sm;
-            vertical-alignment: center;
-            overflow: elide;
+    Rectangle {
+        border-radius: Tokens.radius;
+        border-width: root.has-focus ? 1px : 0px;
+        border-color: Tokens.accent;
+        background: root.has-hover || root.has-focus ? Tokens.accent-tint : Tokens.card;
+        HorizontalLayout {
+            padding-left: Tokens.sp3;
+            padding-right: Tokens.sp3;
+            spacing: Tokens.sp2;
+            Text {
+                text: root.text;
+                color: Tokens.on-tint;
+                font-size: Tokens.font-sm;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                AppIcon { name: "caret"; size: 14px; color: Tokens.accent; transform-rotation: -90deg; }
+            }
         }
     }
-    area := TouchArea { clicked => { root.clicked(); } }
 }
 
 // Ask / Agent as a compact two-segment switch for the composer toolbar.
@@ -136,7 +216,7 @@ component ModeToggle inherits Rectangle {
     callback chosen(int);
     height: 36px;
     width: ask.preferred-width + agent.preferred-width + 2 * 3px;
-    border-radius: 8px;
+    border-radius: Tokens.radius;
     background: Tokens.card;
     border-width: 1px;
     border-color: Tokens.border;
@@ -220,7 +300,7 @@ export component AgentPanel inherits Rectangle {
     VerticalLayout {
         spacing: 0px;
         HorizontalLayout {
-            height: 48px;
+            height: 40px;
             padding-left: Tokens.sp3;
             padding-right: Tokens.sp3;
             spacing: Tokens.sp2;
@@ -324,23 +404,17 @@ export component AgentPanel inherits Rectangle {
                 padding-left: Tokens.sp4;
                 padding-right: Tokens.sp4;
                 spacing: Tokens.sp2;
-                HorizontalLayout {
-                    alignment: center;
-                    AppIcon { name: "robot"; size: 32px; color: Tokens.text-dim; }
-                }
                 Text {
-                    text: "Explore your database";
+                    text: "Start a conversation";
                     color: Tokens.text;
                     font-size: Tokens.font-md;
                     font-weight: Tokens.weight-emphasis;
-                    horizontal-alignment: center;
                 }
                 Text {
-                    text: "Ask for SQL help, or let Agent inspect real data.";
+                    text: "Ask helps with SQL. Agent can inspect data and requests approval before writes.";
                     color: Tokens.text-dim;
                     wrap: word-wrap;
                     font-size: Tokens.font-sm;
-                    horizontal-alignment: center;
                 }
                 // Starting points that fill the composer rather than send, so
                 // the user finishes the sentence.
@@ -379,13 +453,19 @@ export component AgentPanel inherits Rectangle {
                     alignment: start;
                     for msg in root.messages: Rectangle {
                         height: message-content.preferred-height + 2 * Tokens.sp3;
-                        background: msg.role == "user" ? Tokens.accent-tint : Tokens.card;
-                        border-radius: 8px;
+                        background: msg.role == "user" ? Tokens.accent-tint : transparent;
+                        border-radius: Tokens.radius;
                         message-content := VerticalLayout {
                             x: Tokens.sp3;
                             y: Tokens.sp3;
                             width: parent.width - 2 * Tokens.sp3;
-                            spacing: Tokens.sp3;
+                            spacing: Tokens.sp2;
+                            Text {
+                                text: msg.role == "user" ? "You" : msg.role == "assistant" ? "Assistant" : msg.role;
+                                font-size: Tokens.font-sm;
+                                font-weight: Tokens.weight-emphasis;
+                                color: msg.role == "user" ? Tokens.on-tint : Tokens.text;
+                            }
                             for block in msg.blocks: VerticalLayout {
                                 if block.kind == 0 || block.kind == 1: MarkdownText {
                                     formatted: block.formatted;
@@ -407,8 +487,8 @@ export component AgentPanel inherits Rectangle {
                                 }
                                 if block.kind == 3: Rectangle {
                                     height: code-measure.y + code-measure.preferred-height + Tokens.sp3;
-                                    background: Tokens.sidebar;
-                                    border-radius: 6px;
+                                    background: Tokens.card;
+                                    border-radius: Tokens.radius;
                                     border-width: 1px;
                                     border-color: Tokens.border;
                                     code-head := HorizontalLayout {
@@ -466,8 +546,8 @@ export component AgentPanel inherits Rectangle {
                                 }
                                 if block.kind == 4: Rectangle {
                                     height: row-title.preferred-height + row-text.preferred-height + 4 * Tokens.sp3 + Tokens.sp2;
-                                    background: Tokens.sidebar;
-                                    border-radius: 6px;
+                                    background: Tokens.card;
+                                    border-radius: Tokens.radius;
                                     row-title := Text {
                                         x: Tokens.sp3;
                                         y: Tokens.sp3;
@@ -543,7 +623,7 @@ export component AgentPanel inherits Rectangle {
                 padding-right: Tokens.sp3;
                 Rectangle {
                     background: Tokens.error-tint;
-                    border-radius: 8px;
+                    border-radius: Tokens.radius;
                     border-width: 1px;
                     border-color: Tokens.error.with-alpha(0.4);
                     height: status-text.preferred-height + 2 * Tokens.sp2;
@@ -577,7 +657,7 @@ export component AgentPanel inherits Rectangle {
                 padding-right: Tokens.sp3;
                 Rectangle {
                     background: root.write-destructive ? Tokens.error-tint : Tokens.warn-tint;
-                    border-radius: 8px;
+                    border-radius: Tokens.radius;
                     border-width: 1px;
                     border-color: root.write-destructive ? Tokens.error : Tokens.warn;
                     VerticalLayout {
@@ -585,17 +665,12 @@ export component AgentPanel inherits Rectangle {
                         spacing: Tokens.sp2;
                         HorizontalLayout {
                             spacing: Tokens.sp2;
-                            Rectangle {
-                                width: risk-label.preferred-width + 2 * Tokens.sp2;
-                                height: 20px;
-                                border-radius: 4px;
-                                background: root.write-destructive ? Tokens.error : Tokens.warn;
-                                risk-label := Text {
-                                    text: root.write-destructive ? "DESTRUCTIVE" : "WRITE";
-                                    color: white;
-                                    font-size: Tokens.font-xs;
-                                    font-weight: Tokens.weight-emphasis;
-                                }
+                            Text {
+                                text: root.write-destructive ? "Destructive" : "Write";
+                                color: root.write-destructive ? Tokens.error : Tokens.warn;
+                                font-size: Tokens.font-sm;
+                                font-weight: Tokens.weight-emphasis;
+                                vertical-alignment: center;
                             }
                             Text {
                                 text: "Run this SQL once?";
@@ -628,7 +703,7 @@ export component AgentPanel inherits Rectangle {
                         sql-box := Rectangle {
                             height: min(sql-measure.preferred-height + 2 * Tokens.sp2, 160px);
                             background: Tokens.sidebar;
-                            border-radius: 6px;
+                            border-radius: Tokens.radius;
                             ScrollView {
                                 viewport-width: sql-box.width;
                                 viewport-height: sql-measure.preferred-height + 2 * Tokens.sp2;
@@ -674,6 +749,7 @@ export component AgentPanel inherits Rectangle {
                     }
                 }
             }
+            Rectangle { height: 1px; background: Tokens.border; }
             if root.selection-preview != "": HorizontalLayout {
                 padding-left: Tokens.sp3;
                 padding-right: Tokens.sp3;
@@ -693,9 +769,10 @@ export component AgentPanel inherits Rectangle {
             HorizontalLayout {
                 padding-left: Tokens.sp3;
                 padding-right: Tokens.sp3;
-                composer := TextEdit {
+                composer := AgentTextEdit {
                     // Grows with the draft, from two lines to about seven.
                     height: clamp(composer-measure.preferred-height + 28px, 64px, 160px);
+                    accessible-label: root.mode == 0 ? "Ask about SQL" : "Message Agent";
                     text <=> root.draft;
                     placeholder-text: root.mode == 0
                         ? "Ask for SQL help. Type @ to mention a table."
