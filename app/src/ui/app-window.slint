@@ -4,7 +4,7 @@ import { Tokens } from "tokens.slint";
 export { Tokens }
 import {
     CheckBox, CheckState, CircularProgressIndicator, LinearProgressIndicator, MaterialPalette, MaterialScheme,
-    MaterialTypography, StateLayer, ToolTipState,
+    MaterialTypography, StateLayer, StateLayerArea, ToolTipState,
     // Aliased: the native MenuBar below uses the built-in `MenuItem` element.
     MenuItem as MaterialMenuItem
 } from "@material";
@@ -59,7 +59,7 @@ export component MainWindow inherits Window {
     min-width: 980px / root.zoom;
     min-height: 500px / root.zoom;
     background: Tokens.chrome;
-    default-font-size: 13px;
+    default-font-size: Tokens.font-base;
 
     // Material follows `Palette.color-scheme` to pick light/dark; putting the
     // same token-derived scheme in both slots makes it follow `Tokens.dark`
@@ -1268,6 +1268,7 @@ callback create-table-commit();
                             text: root.bc-db;
                             mono: true;
                             caret: root.db-list.length > 0;
+                            interactive: root.db-list.length > 0;
                             // Only a picker when the engine enumerated more than
                             // one database — don't promise a shortcut otherwise.
                             tooltip: root.db-list.length > 0
@@ -1308,24 +1309,14 @@ callback create-table-commit();
                     }
                     VerticalLayout {
                         alignment: center;
-                        // Query-language chip, tinted with the engine's colour and
-                        // carrying its mark: "SQL" in the same grey read the same
-                        // for every engine, so nothing said which one was live.
+                        // Engine identity lives in the badge; the label names the query action.
                         Rectangle {
                             height: 30px;
                             horizontal-stretch: 0;
-                            border-radius: 8px;
+                            border-radius: Tokens.radius;
                             border-width: 1px;
-                            border-color: Tokens.db-color(root.active-engine);
-                            background: Tokens.db-color(root.active-engine).with-alpha(0.12);
-                            StateLayer {
-                                width: 100%;
-                                height: 100%;
-                                border-radius: parent.border-radius;
-                                background: MaterialPalette.on_surface;
-                                has-hover: lang-ta.has-hover;
-                                enabled: true;
-                            }
+                            border-color: Tokens.border-strong;
+                            background: Tokens.card;
                             HorizontalLayout {
                                 padding-left: Tokens.sp3;
                                 padding-right: Tokens.sp3;
@@ -1333,22 +1324,23 @@ callback create-table-commit();
                                 alignment: center;
                                 VerticalLayout {
                                     alignment: center;
-                                    AppIcon {
-                                        name: "db-" + root.active-engine;
-                                        size: 14px;
-                                        color: Tokens.db-color(root.active-engine);
-                                    }
+                                    DbBadge { engine: root.active-engine; size: 18px; }
                                 }
                                 Text {
                                     text: root.new-tab-label;
-                                    color: Tokens.db-color(root.active-engine);
+                                    color: Tokens.text;
                                     font-size: Tokens.font-sm;
                                     font-weight: Tokens.weight-emphasis;
                                     vertical-alignment: center;
                                 }
                             }
-                            lang-ta := TooltipArea {
-                                tip: "New query tab  " + Shortcut.primary + Shortcut.separator + "T";
+                            StateLayerArea {
+                                color: Tokens.text;
+                                border-radius: Tokens.radius;
+                                accessible-role: button;
+                                accessible-label: "New query tab";
+                                accessible-action-default => { root.new-tab(); }
+                                tooltip: "New query tab  " + Shortcut.primary + Shortcut.separator + "T";
                                 clicked => { root.new-tab(); }
                             }
                         }
@@ -1459,17 +1451,13 @@ callback create-table-commit();
                     }
                     // theme: monitor while following the OS, otherwise the
                     // icon of the mode in force — sun for light, moon for dark.
-                    // Clicking walks System -> Light -> Dark -> System, so the
-                    // icon always names the current state rather than the next
-                    // one. Always visible (connections screen + workspace) so
-                    // the control lives in the same header spot in both states.
+                    // The icon follows the current palette's brightness.
                     VerticalLayout {
                         alignment: center;
                         IconButton {
                             icon: Tokens.theme-mode == 0 ? "monitor"
-                                : Tokens.theme-mode == 1 ? "sun" : "moon";
-                            tooltip: Tokens.theme-mode == 0 ? "Theme: follow system"
-                                : Tokens.theme-mode == 1 ? "Theme: light" : "Theme: dark";
+                                : Tokens.dark ? "moon" : "sun";
+                            tooltip: "Theme: " + Tokens.theme-name;
                             clicked => { root.cycle-theme(); }
                         }
                     }
@@ -1649,11 +1637,8 @@ callback create-table-commit();
                                 accessible-label: tab.title;
                                 accessible-checkable: true;
                                 accessible-checked: i == root.active-tab;
-                                // A faint fill keeps each inactive tab its own shape; solid
-                                // on hover so the action overlay below blends in. No
-                                // `clip`: the title elides by itself, and a rounded clip
-                                // renders through a layer that blurs when zoomed.
-                                background: i == root.active-tab || tab-root.hovered ? Tokens.card : Tokens.card.with-alpha(0.45);
+                                // The selected tab joins the editor surface; hover reveals other tabs.
+                                background: i == root.active-tab ? Tokens.canvas : tab-root.hovered ? Tokens.card : transparent;
                                 border-top-left-radius: Tokens.radius;
                                 border-top-right-radius: Tokens.radius;
                                 tab-ta := TouchArea {
@@ -1710,9 +1695,7 @@ callback create-table-commit();
                                     x: Tokens.sp3;
                                     y: parent.height - self.height;
                                     width: parent.width - 2 * Tokens.sp3;
-                                    height: 3px;
-                                    border-top-left-radius: 3px;
-                                    border-top-right-radius: 3px;
+                                    height: 2px;
                                     background: Tokens.accent;
                                 }
 
@@ -1855,7 +1838,7 @@ callback create-table-commit();
                                 accessible-label: tab.title;
                                 accessible-checkable: true;
                                 accessible-checked: i == root.p1-active-tab;
-                                background: i == root.p1-active-tab || p1-tab-root.hovered ? Tokens.card : Tokens.card.with-alpha(0.45);
+                                background: i == root.p1-active-tab ? Tokens.canvas : p1-tab-root.hovered ? Tokens.card : transparent;
                                 border-top-left-radius: Tokens.radius;
                                 border-top-right-radius: Tokens.radius;
                                 p1-tab-ta := TouchArea {
@@ -1909,9 +1892,7 @@ callback create-table-commit();
                                     x: Tokens.sp3;
                                     y: parent.height - self.height;
                                     width: parent.width - 2 * Tokens.sp3;
-                                    height: 3px;
-                                    border-top-left-radius: 3px;
-                                    border-top-right-radius: 3px;
+                                    height: 2px;
                                     background: Tokens.accent;
                                 }
                                 p1-tab-content := HorizontalLayout {
@@ -2651,8 +2632,8 @@ callback create-table-commit();
             height: box.preferred-height;
             border-radius: Tokens.modal-radius;
             background: MaterialPalette.surface_container_high;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
             drop-shadow-color: MaterialPalette.shadow.with-alpha(0.3);
             TouchArea {}
             box := VerticalLayout {
@@ -2724,8 +2705,8 @@ callback create-table-commit();
             background: MaterialPalette.surface_container_high;
             border-width: 1px;
             border-color: Tokens.error.with-alpha(0.35);
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
             drop-shadow-color: MaterialPalette.shadow.with-alpha(0.3);
             TouchArea {}
             prod-box := VerticalLayout {
@@ -2868,8 +2849,8 @@ callback create-table-commit();
             height: cbox.preferred-height;
             border-radius: Tokens.modal-radius;
             background: MaterialPalette.surface_container_high;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
             drop-shadow-color: MaterialPalette.shadow.with-alpha(0.3);
             TouchArea {}
             cbox := VerticalLayout {
@@ -2939,8 +2920,8 @@ callback create-table-commit();
             height: min(tbox.preferred-height, parent.height - 160px);
             border-radius: Tokens.modal-radius;
             background: MaterialPalette.surface_container_high;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
             drop-shadow-color: MaterialPalette.shadow.with-alpha(0.3);
             TouchArea {}
             tbox := VerticalLayout {
@@ -3663,8 +3644,8 @@ callback create-table-commit();
             height: min(settings-card.preferred-height + self.footer-height, parent.height - self.y - Tokens.sp4);
             border-radius: Tokens.modal-radius;
             background: MaterialPalette.surface_container_high;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
             drop-shadow-color: MaterialPalette.shadow.with-alpha(0.3);
 
             // swallow veil clicks under the card
@@ -3682,44 +3663,49 @@ callback create-table-commit();
                 padding-top: 18px;
                 spacing: Tokens.sp3;
 
-                Text {
-                    text: "Settings";
-                    color: Tokens.text;
-                    font-size: MaterialTypography.headline_small.font_size;
-                    font-weight: MaterialTypography.headline_small.font_weight;
-                    horizontal-alignment: center;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Settings";
+                        color: Tokens.text;
+                        font-size: 21px;
+                        font-weight: Tokens.weight-emphasis;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    IconButton {
+                        icon: "close";
+                        tooltip: "Close settings";
+                        clicked => { root.settings-open = false; }
+                    }
                 }
 
-                // --- section tabs ---
                 HorizontalLayout {
                     spacing: 2px;
-                    for tab[i] in ["Appearance", "Updates", "About", "AI", "MCP"]: Rectangle {
-                        height: 28px;
+                    for tab[i] in ["Appearance", "Updates", "About", "AI", "MCP"]: StateLayerArea {
+                        height: 32px;
+                        color: Tokens.text;
                         border-radius: Tokens.radius;
-                        background: root.settings-tab == i ? Tokens.accent-tint
-                            : (seg-ta.has-hover ? Tokens.chrome : transparent);
-                        HorizontalLayout {
-                            alignment: center;
-                            spacing: 4px;
-                            if i == 3: VerticalLayout {
-                                width: 16px;
-                                alignment: center;
-                                AppIcon {
-                                    name: "robot";
-                                    size: 16px;
-                                    color: root.settings-tab == i ? Tokens.accent : Tokens.text-dim;
-                                }
-                            }
-                            Text {
-                                text: tab;
-                                color: root.settings-tab == i ? Tokens.accent : Tokens.text-dim;
-                                font-size: Tokens.font-sm;
-                                font-weight: root.settings-tab == i ? Tokens.weight-emphasis : 400;
-                                vertical-alignment: center;
-                            }
+                        accessible-role: AccessibleRole.tab;
+                        accessible-label: tab;
+                        accessible-checkable: true;
+                        accessible-checked: root.settings-tab == i;
+                        accessible-action-default => { root.settings-tab = i; }
+                        clicked => { root.settings-tab = i; }
+                        Text {
+                            text: tab;
+                            color: root.settings-tab == i ? Tokens.accent : Tokens.text-dim;
+                            font-size: Tokens.font-sm;
+                            font-weight: root.settings-tab == i ? Tokens.weight-emphasis : 400;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
                         }
-                        seg-ta := TouchArea {
-                            clicked => { root.settings-tab = i; }
+                        if root.settings-tab == i: Rectangle {
+                            x: 8px;
+                            y: parent.height - 2px;
+                            width: parent.width - 16px;
+                            height: 2px;
+                            background: Tokens.accent;
                         }
                     }
                 }
@@ -3753,8 +3739,13 @@ callback create-table-commit();
                                     { text: "System", enabled: true },
                                     { text: "Light", enabled: true },
                                     { text: "Dark", enabled: true },
+                                    { text: "Graphite", enabled: true },
+                                    { text: "Midnight", enabled: true },
+                                    { text: "Forest", enabled: true },
+                                    { text: "Sand", enabled: true },
+                                    { text: "Paper", enabled: true },
                                 ];
-                                // Indices match Tokens.theme-mode: 0 System, 1 Light, 2 Dark.
+                                // Indices match Tokens.theme-mode.
                                 init => { self.current-index = Tokens.theme-mode; }
                                 selected(i) => { root.set-theme-mode(i); }
                             }
@@ -3922,13 +3913,13 @@ callback create-table-commit();
                     if root.update-available: Rectangle {
                         border-radius: Tokens.radius;
                         border-width: 1px;
-                        border-color: Tokens.accent;
-                        background: Tokens.accent-tint;
+                        border-color: Tokens.border-strong;
+                        background: Tokens.card;
                         VerticalLayout {
                             padding: Tokens.sp3;
                             spacing: Tokens.sp2;
                             Text {
-                                text: "✔ Update available — v" + root.update-version;
+                                text: "Update available · v" + root.update-version;
                                 color: Tokens.text;
                                 font-size: 13px;
                                 font-weight: 600;
@@ -4277,8 +4268,8 @@ callback create-table-commit();
             height: min(sc-col.preferred-height, parent.height - self.y - Tokens.sp4);
             border-radius: Tokens.modal-radius;
             background: MaterialPalette.surface_container_high;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
             drop-shadow-color: MaterialPalette.shadow.with-alpha(0.3);
 
             TouchArea {}
@@ -4400,8 +4391,8 @@ callback create-table-commit();
             y: (parent.height - self.height) / 3;
             border-radius: Tokens.modal-radius;
             background: MaterialPalette.surface_container_high;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
             drop-shadow-color: MaterialPalette.shadow.with-alpha(0.3);
 
             TouchArea {}
@@ -4489,8 +4480,8 @@ callback create-table-commit();
             height: min(wn-card.preferred-height, parent.height - self.y - Tokens.sp4);
             border-radius: Tokens.modal-radius;
             background: MaterialPalette.surface_container_high;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
             drop-shadow-color: MaterialPalette.shadow.with-alpha(0.3);
 
             TouchArea {}

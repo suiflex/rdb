@@ -1,6 +1,6 @@
 // Design tokens — single source of truth for the Tabula design.
 // Every color/metric in the UI resolves here; no magic hex outside this file.
-// Each color carries a light and a dark value, switched by `dark`.
+// Colors come from the chosen palette; semantic roles remain shared.
 //
 // `Palette` is imported only for its `color-scheme`, which is Slint 1.17's one
 // supported way to read the live OS appearance: there is no Rust API for it in
@@ -11,51 +11,114 @@ import "../../assets/fonts/IBMPlexMono-Regular.ttf";
 import "../../assets/fonts/IBMPlexMono-Medium.ttf";
 import "../../assets/fonts/IBMPlexMono-SemiBold.ttf";
 
+struct ThemeColors {
+    chrome: color,
+    sidebar: color,
+    canvas: color,
+    card: color,
+    text: color,
+    dim: color,
+    faint: color,
+    accent: color,
+    hover: color,
+    tint: color,
+    on-tint: color,
+    on-accent: color,
+    editor-line: color,
+}
+
 export global Tokens {
-    // 0 = follow the OS, 1 = force light, 2 = force dark. This is the only
-    // theme property Rust writes.
+    // Indices match connstore::ThemeMode and the Settings list.
     in-out property <int> theme-mode: 0;
 
-    // Derived, never assigned. It is `out` on purpose: writing a bound property
-    // in Slint replaces the binding permanently, so a stray `set_dark()` from
-    // Rust would silently sever the link to the OS appearance and never restore
-    // it. Making it read-only turns that mistake into a compile error.
-    // `ColorScheme.unknown` is a real variant and falls through to light, which
-    // is what the app defaulted to before.
+    // Keep this derived so the System option continues to follow the OS.
     out property <bool> dark:
-        theme-mode == 1 ? false :
-        theme-mode == 2 ? true  :
-        Palette.color-scheme == ColorScheme.dark;
+        theme-mode == 0 ? Palette.color-scheme == ColorScheme.dark :
+        theme-mode >= 2 && theme-mode <= 5;
 
-    // ----- surfaces -----
-    out property <color> chrome:  dark ? #1E1F24 : #F7F7F8;   // titlebar / toolbars / doc-tab row
-    out property <color> sidebar: dark ? #191A1F : #F1F2F4;
-    out property <color> canvas:  dark ? #141519 : #FCFCFD;   // main content background
-    out property <color> card:    dark ? #232429 : #FFFFFF;
+    out property <string> theme-name:
+        theme-mode == 1 ? "Light" :
+        theme-mode == 2 ? "Dark" :
+        theme-mode == 3 ? "Graphite" :
+        theme-mode == 4 ? "Midnight" :
+        theme-mode == 5 ? "Forest" :
+        theme-mode == 6 ? "Sand" :
+        theme-mode == 7 ? "Paper" : "System";
 
-    // ----- hairline -----
-    out property <color> border:        dark ? #FFFFFF.with-alpha(0.08) : #24262B.with-alpha(0.09);
-    out property <color> border-strong: dark ? #FFFFFF.with-alpha(0.14) : #24262B.with-alpha(0.15);
+    property <ThemeColors> light-colors: {
+        chrome: #F1F3F6, sidebar: #E9EDF2, canvas: #FAFBFD, card: #FFFFFF,
+        text: #202A38, dim: #526173, faint: #59697B,
+        accent: #2459BA, hover: #1B469A, tint: #E3ECFC, on-tint: #23498D,
+        on-accent: #FFFFFF, editor-line: #EDF2F8,
+    };
+    property <ThemeColors> dark-colors: {
+        chrome: #242A32, sidebar: #20262E, canvas: #181D24, card: #292F38,
+        text: #E8EDF5, dim: #B1BDCD, faint: #929FB0,
+        accent: #7EA5F2, hover: #A0BCF7, tint: #2D405E, on-tint: #C2D5FC,
+        on-accent: #13243D, editor-line: #242C38,
+    };
+    property <ThemeColors> graphite-colors: {
+        chrome: #282828, sidebar: #222222, canvas: #191919, card: #303030,
+        text: #F0F0F0, dim: #BBBBBB, faint: #A0A0A0,
+        accent: #C4D4E4, hover: #E0E8F0, tint: #3C444D, on-tint: #E3EAF2,
+        on-accent: #222B34, editor-line: #2B2B2B,
+    };
+    property <ThemeColors> midnight-colors: {
+        chrome: #202D42, sidebar: #172339, canvas: #101A2B, card: #26354B,
+        text: #E8EFFA, dim: #B1C2DE, faint: #9BADCC,
+        accent: #8CB5FF, hover: #B1CAFF, tint: #304A71, on-tint: #D0E0FC,
+        on-accent: #13233A, editor-line: #1D2C43,
+    };
+    property <ThemeColors> forest-colors: {
+        chrome: #273630, sidebar: #202D27, canvas: #18241E, card: #304137,
+        text: #EDF2ED, dim: #B9CABB, faint: #A8BAAC,
+        accent: #8AC7AA, hover: #B1E0C8, tint: #344F41, on-tint: #D1EADC,
+        on-accent: #18392C, editor-line: #283A30,
+    };
+    property <ThemeColors> sand-colors: {
+        chrome: #F0EBE1, sidebar: #E9E1D3, canvas: #FAF6EE, card: #FFFCF6,
+        text: #322C24, dim: #645749, faint: #685B4C,
+        accent: #805221, hover: #633D14, tint: #EDE0C8, on-tint: #68431E,
+        on-accent: #FFFFFF, editor-line: #F2E9D8,
+    };
+    property <ThemeColors> paper-colors: {
+        chrome: #F3F3F0, sidebar: #EDEDEA, canvas: #FFFFFF, card: #FFFFFF,
+        text: #252725, dim: #535953, faint: #5E645E,
+        accent: #34634A, hover: #244B37, tint: #E0EBE3, on-tint: #254D36,
+        on-accent: #FFFFFF, editor-line: #F1F3EF,
+    };
+    property <ThemeColors> colors:
+        theme-mode == 3 ? graphite-colors :
+        theme-mode == 4 ? midnight-colors :
+        theme-mode == 5 ? forest-colors :
+        theme-mode == 6 ? sand-colors :
+        theme-mode == 7 ? paper-colors :
+        dark ? dark-colors : light-colors;
 
-    // ----- text -----
-    out property <color> text:        dark ? #E8E9EC : #24262B;
-    out property <color> text-dim:    dark ? #9DA0A8 : #6E737D;
-    out property <color> text-faint:  dark ? #6A6D75 : #9DA2AC;
-    out property <color> text-ghost:  dark ? #4B4E55 : #C2C4C9;   // NULL cells (italic), disabled
+    // Surfaces and separator tones follow the palette.
+    out property <color> chrome: colors.chrome;
+    out property <color> sidebar: colors.sidebar;
+    out property <color> canvas: colors.canvas;
+    out property <color> card: colors.card;
+    out property <color> border: colors.faint.with-alpha(dark ? 0.18 : 0.19);
+    out property <color> border-strong: colors.faint.with-alpha(dark ? 0.35 : 0.34);
 
-    // ----- accent -----
-    out property <color> accent:         #2C5FD8;
-    out property <color> accent-hover:   dark ? #4A7BE8 : #2451BA;
-    out property <color> accent-tint:    dark ? #2C5FD8.with-alpha(0.18) : #E9EFFC;
-    out property <color> on-tint:        dark ? #A9C2F5 : #1D3F8F; // text on accent-tint
+    out property <color> text: colors.text;
+    out property <color> text-dim: colors.dim;
+    out property <color> text-faint: colors.faint;
+    out property <color> text-ghost: colors.faint; // NULL cells and disabled labels
+    out property <color> accent: colors.accent;
+    out property <color> accent-hover: colors.hover;
+    out property <color> accent-tint: colors.tint;
+    out property <color> on-tint: colors.on-tint;
 
     // ----- status -----
-    out property <color> ok:    #239D5C;
-    out property <color> warn:  #D9962F;
-    out property <color> error: #E05A4E;
-    out property <color> ok-tint:    #239D5C.with-alpha(0.12);
-    out property <color> warn-tint:  #D9962F.with-alpha(0.14);
-    out property <color> error-tint: #E05A4E.with-alpha(0.14);
+    out property <color> ok:    dark ? #83D3A8 : #1F6944;
+    out property <color> warn:  dark ? #F4C17B : #805013;
+    out property <color> error: dark ? #FFABA3 : #A6362E;
+    out property <color> ok-tint:    ok.with-alpha(0.12);
+    out property <color> warn-tint:  warn.with-alpha(0.14);
+    out property <color> error-tint: error.with-alpha(0.14);
 
     // ----- db engine badges -----
     out property <color> db-pg: #3577D4;
@@ -86,21 +149,21 @@ export global Tokens {
     }
 
     // ----- special cell colors -----
-    out property <color> fk-text: dark ? #7FA0DE : #4A6BB0;   // foreign-key cells, with ↗
+    out property <color> fk-text: accent;   // foreign-key cells, with ↗
 
     // ----- syntax highlight (SQL editor) -----
-    out property <color> syn-keyword:  dark ? #6C93EE : #2C5FD8; // weight 600
-    out property <color> syn-string:   dark ? #E08087 : #C14953;
-    out property <color> syn-function: dark ? #B48AE8 : #8250C4;
-    out property <color> syn-comment:  dark ? #6A6D75 : #A6A9B0; // italic
-    out property <color> editor-line:  dark ? #1D1E24 : #F3F1EC; // current-line highlight
+    out property <color> syn-keyword:  accent; // weight 600
+    out property <color> syn-string:   dark ? #F1A3AA : #A73747;
+    out property <color> syn-function: dark ? #C1A4F1 : #7140B2;
+    out property <color> syn-comment:  text-faint; // italic
+    out property <color> editor-line:  colors.editor-line; // current-line highlight
 
     // ----- edit-pending states -----
     out property <color> edit-outline: #E05A4E; // 2px pending-cell outline
 
     // ----- modal / palette -----
     out property <color> veil: dark ? #101114.with-alpha(0.55) : #14161A.with-alpha(0.35);
-    out property <length> modal-radius: 28px; // M3 dialog corner (extra-large)
+    out property <length> modal-radius: 10px;
     out property <length> palette-width: 640px;
 
     // ----- metrics -----
@@ -116,11 +179,9 @@ export global Tokens {
     out property <length> grid-row-h: 24px + zoom-delta;
     out property <length> grid-header-h: 27px + zoom-delta;
     out property <length> status-bar-h: 56px + zoom-delta; // hosts 49px Material tabs + 40px buttons
-    // Corner rule: buttons, chips and hover pills are full pills; fields,
-    // dropdowns, cards, menus and list rows are 12px on all four corners;
-    // dialogs use modal-radius.
-    out property <length> radius: 12px;
-    out property <length> radius-lg: 12px;
+    // Compact controls and larger floating surfaces use separate radii.
+    out property <length> radius: 5px;
+    out property <length> radius-lg: 8px;
     out property <length> button-h: 26px + zoom-delta;
     out property <length> selection-bar-w: 2px; // accent left bar on selection
 
@@ -153,11 +214,9 @@ export global Tokens {
     out property <MaterialScheme> material-scheme: {
         primary: accent,
         surfaceTint: accent,
-        onPrimary: #FFFFFF,
-        // Opaque on purpose: Material paints the checked Switch handle with
-        // this over a `primary` track, so the translucent dark accent-tint
-        // made the handle vanish. Dark value = accent-tint flattened on card.
-        primaryContainer: dark ? #25324F : accent-tint,
+        onPrimary: colors.on-accent,
+        // Opaque so the checked switch handle stays visible.
+        primaryContainer: accent-tint,
         onPrimaryContainer: on-tint,
         secondary: text-dim,
         onSecondary: card,
@@ -168,7 +227,7 @@ export global Tokens {
         tertiaryContainer: syn-function.with-alpha(0.16),
         onTertiaryContainer: text,
         error: error,
-        onError: #FFFFFF,
+        onError: dark ? #311917 : #FFFFFF,
         errorContainer: error-tint,
         onErrorContainer: error,
         background: canvas,

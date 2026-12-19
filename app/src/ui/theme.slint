@@ -3,7 +3,7 @@
 import { Tokens } from "tokens.slint";
 
 export global Theme {
-    // 0 = follow the OS, 1 = force light, 2 = force dark.
+    // Mode indices match connstore::ThemeMode.
     in-out property <int> mode <=> Tokens.theme-mode;
 
     // Read-only mirror of the resolved value, for Rust and for call sites that

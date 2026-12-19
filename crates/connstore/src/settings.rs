@@ -26,6 +26,11 @@ pub enum ThemeMode {
     System,
     Light,
     Dark,
+    Graphite,
+    Midnight,
+    Forest,
+    Sand,
+    Paper,
 }
 
 impl ThemeMode {
@@ -36,6 +41,11 @@ impl ThemeMode {
             ThemeMode::System => 0,
             ThemeMode::Light => 1,
             ThemeMode::Dark => 2,
+            ThemeMode::Graphite => 3,
+            ThemeMode::Midnight => 4,
+            ThemeMode::Forest => 5,
+            ThemeMode::Sand => 6,
+            ThemeMode::Paper => 7,
         }
     }
 
@@ -45,6 +55,11 @@ impl ThemeMode {
         match i {
             1 => ThemeMode::Light,
             2 => ThemeMode::Dark,
+            3 => ThemeMode::Graphite,
+            4 => ThemeMode::Midnight,
+            5 => ThemeMode::Forest,
+            6 => ThemeMode::Sand,
+            7 => ThemeMode::Paper,
             _ => ThemeMode::System,
         }
     }
@@ -278,27 +293,29 @@ mod tests {
     }
 
     #[test]
-    fn system_round_trips_as_a_lowercase_wire_value() {
-        // The on-disk format is a bare lowercase string, so the new variant has
-        // to serialise as "system" for older/newer builds to agree.
+    fn theme_names_and_indices_round_trip_through_settings() {
         let path = tmp();
-        let mut s = SettingsStore::load(path.clone()).unwrap();
-        s.update(|s| s.theme = ThemeMode::System).unwrap();
-        let raw = std::fs::read_to_string(&path).unwrap();
-        assert!(raw.contains(r#""theme": "system""#), "got: {raw}");
-        assert_eq!(
-            SettingsStore::load(path).unwrap().get().theme,
-            ThemeMode::System
-        );
-    }
-
-    #[test]
-    fn theme_mode_index_round_trips() {
-        for m in [ThemeMode::System, ThemeMode::Light, ThemeMode::Dark] {
-            assert_eq!(ThemeMode::from_index(m.to_index()), m);
+        for (index, name, mode) in [
+            (0, "system", ThemeMode::System),
+            (1, "light", ThemeMode::Light),
+            (2, "dark", ThemeMode::Dark),
+            (3, "graphite", ThemeMode::Graphite),
+            (4, "midnight", ThemeMode::Midnight),
+            (5, "forest", ThemeMode::Forest),
+            (6, "sand", ThemeMode::Sand),
+            (7, "paper", ThemeMode::Paper),
+        ] {
+            assert_eq!(mode.to_index(), index);
+            assert_eq!(ThemeMode::from_index(index), mode);
+            let mut settings = SettingsStore::load(path.clone()).unwrap();
+            settings.update(|s| s.theme = mode).unwrap();
+            let raw = std::fs::read(&path).unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+            assert_eq!(json["theme"], name);
+            assert_eq!(SettingsStore::load(path.clone()).unwrap().get().theme, mode);
         }
         // An index the UI never sends must not pin a colour by accident.
-        assert_eq!(ThemeMode::from_index(99), ThemeMode::System);
+        assert_eq!(ThemeMode::from_index(8), ThemeMode::System);
         assert_eq!(ThemeMode::from_index(-1), ThemeMode::System);
     }
 
