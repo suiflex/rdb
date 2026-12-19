@@ -1967,18 +1967,13 @@ fn pin_theme(window: &MainWindow) {
     let Ok(theme) = std::env::var("RDB_THEME") else {
         return;
     };
-    let light = theme == "light";
+    let mode = serde_json::from_value(theme.into()).unwrap_or(rdb_connstore::ThemeMode::Dark);
     let weak = window.as_weak();
-    let t = Box::leak(Box::new(slint::Timer::default()));
-    t.start(
-        slint::TimerMode::SingleShot,
-        std::time::Duration::from_millis(1500),
-        move || {
-            if let Some(w) = weak.upgrade() {
-                w.invoke_set_theme_mode(if light { 1 } else { 2 });
-            }
-        },
-    );
+    slint::Timer::single_shot(std::time::Duration::ZERO, move || {
+        if let Some(w) = weak.upgrade() {
+            w.invoke_set_theme_mode(mode.to_index());
+        }
+    });
 }
 
 /// Settings tab a `settings*` screen opens on: Appearance, Updates, About.

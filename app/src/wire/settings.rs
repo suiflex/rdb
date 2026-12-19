@@ -125,14 +125,13 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState, fns: &AppFns) {
         }
     };
 
-    // Header button: walks System -> Light -> Dark -> System, so every state is
-    // reachable without opening Settings.
+    // The index after the last theme falls back to System.
     {
         let weak = window.as_weak();
         let apply_mode = apply_mode.clone();
         window.on_cycle_theme(move || {
             if let Some(w) = weak.upgrade() {
-                let next = (w.global::<Theme>().get_mode() + 1) % 3;
+                let next = w.global::<Theme>().get_mode() + 1;
                 apply_mode(&w, rdb_connstore::ThemeMode::from_index(next));
             }
         });
