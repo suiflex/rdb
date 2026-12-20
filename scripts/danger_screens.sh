@@ -52,6 +52,7 @@ sql-empty
 sql-select
 sql-find
 sql-multi
+query-tab-switch
 chart
 function
 palette
