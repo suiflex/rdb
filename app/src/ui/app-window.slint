@@ -1611,6 +1611,8 @@ callback create-table-commit();
                     // Each workspace group owns a tab strip directly above its
                     // preview. `split` here means a second tab group exists;
                     // it is no longer a second editor inside one document tab.
+                    // Rust selects the tab and pane when it restores the editor.
+                    // A cancelled drag or rejected click must leave both unchanged.
                     if root.tabs.length > 0: tabbar := Rectangle {
                         height: Tokens.doc-tab-row-h;
                         background: Tokens.chrome;
@@ -1676,8 +1678,6 @@ callback create-table-commit();
                                             tab-menu.show();
                                         } else if (e.kind == PointerEventKind.down) {
                                             self.dragging = false;
-                                            root.active-tab = i;
-                                            root.active-pane = 0;
                                         }
                                         if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && self.dragging
                                             && self.mouse-x - self.pressed-x > 48px) {
@@ -1687,8 +1687,6 @@ callback create-table-commit();
                                     }
                                     clicked => {
                                         if !self.dragging {
-                                            root.active-tab = i;
-                                            root.active-pane = 0;
                                             root.select-tab(i);
                                         }
                                     }
@@ -1876,8 +1874,6 @@ callback create-table-commit();
                                             tab-menu.show();
                                         } else if (e.kind == PointerEventKind.down) {
                                             self.dragging = false;
-                                            root.p1-active-tab = i;
-                                            root.active-pane = 1;
                                         }
                                         if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && self.dragging
                                             && self.pressed-x - self.mouse-x > 48px) {
@@ -1887,8 +1883,6 @@ callback create-table-commit();
                                     }
                                     clicked => {
                                         if !self.dragging {
-                                            root.p1-active-tab = i;
-                                            root.active-pane = 1;
                                             root.select-p1-tab(i);
                                         }
                                     }
