@@ -30,8 +30,8 @@ fe-run: ## Run the rdb UI with its MCP server available for registration
 	cargo build -p rdb-mcp
 	cargo run -p $(FE_PKG)
 
-fe-run-mock: ## Run the UI with the seeded design-mock data (RDB_MOCK=1)
-	RDB_MOCK=1 cargo run -p $(FE_PKG) --features mock
+fe-run-mock: ## Run the UI with seeded mock data in a fresh temporary store
+	env -u RDB_STORE_DIR RDB_MOCK=1 cargo run -p $(FE_PKG) --features mock
 
 # Slint's own embedded MCP server, for driving the UI from a test harness.
 # SLINT_EMIT_DEBUG_INFO=1 is what keeps element metadata in the compiled UI —
