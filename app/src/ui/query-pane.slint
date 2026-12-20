@@ -387,7 +387,9 @@ export component QueryPane inherits Rectangle {
         // Also shown over a browse grid when the user opens "Query ▸".
         if (!root.browse-mode || root.browse-editor-open) && !root.fn-mode: Rectangle {
             vertical-stretch: 0.0;
-            preferred-height: root.editor-h;
+            // Keep room for results when the window is short.
+            preferred-height: root.results-collapsed ? root.editor-h
+                : min(root.editor-h, max(120px, root.height - 120px));
             background: Tokens.canvas;
             // Paint above the result body below: when the editor is short the
             // autocomplete popup overflows past its bottom edge, and without this
