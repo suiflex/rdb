@@ -668,6 +668,9 @@ callback create-table-commit();
     callback cell-advance(int, int, string, bool);
 
     // ----- tabs + palette -----
+    // Window-relative pointer events must account for an in-window menu bar.
+    out property <length> tab-center-y: toolbar.absolute-position.y + toolbar.height
+        + Tokens.doc-tab-row-h - Tokens.doc-tab-h / 2;
     in property <[TabItem]> tabs;
     in-out property <int> active-tab: -1;
     in property <[TabItem]> p1-tabs;
@@ -1155,8 +1158,7 @@ callback create-table-commit();
         VerticalLayout {
             spacing: 0px;
 
-        // ================= toolbar row (44px, under native titlebar) =================
-        Rectangle {
+        toolbar := Rectangle {
             height: Tokens.titlebar-h;
             background: Tokens.chrome;
 

@@ -2559,9 +2559,14 @@ fn schedule_query_tab_switch(window: &MainWindow, load: &PaneTextFn) {
 
 fn check_query_tab_switch(w: &MainWindow) {
     use slint::platform::{PointerEventButton, WindowEvent};
-    // First tab in each strip at 1280x800. A 24px drag cancels the click
-    // but falls short of the 48px move between groups.
-    for (pane, x) in [(0, 450.0), (1, 890.0)] {
+    // The window manager may clamp the requested screenshot size.
+    let size = w.window().size().to_logical(w.window().scale_factor());
+    let left = w.global::<Tokens>().get_sidebar_w();
+    let right = left + (size.width - left) * w.get_split_ratio();
+    let y = w.get_tab_center_y();
+    for (pane, start) in [(0, left), (1, right)] {
+        // Stay inside the first tab while crossing the 18px drag threshold.
+        let x = start + 50.0;
         let check = |focus, index, sql: &str| {
             let (active, lines) = if pane == 0 {
                 (w.get_active_tab(), w.get_editor_lines())
@@ -2577,20 +2582,23 @@ fn check_query_tab_switch(w: &MainWindow) {
             }
         };
         let original_pane = w.get_active_pane();
-        let position = slint::LogicalPosition::new(x, 70.0);
+        let position = slint::LogicalPosition::new(x, y);
         let button = PointerEventButton::Left;
         w.window()
             .dispatch_event(WindowEvent::PointerPressed { position, button });
-        let position = slint::LogicalPosition::new(x + 24.0, 70.0);
+        let position = slint::LogicalPosition::new(x + 24.0, y);
         w.window()
             .dispatch_event(WindowEvent::PointerMoved { position });
+        if w.get_tab_drag_source() != pane {
+            screen_fail(&format!("drag missed pane {pane} at ({x}, {y})"));
+        }
         w.window()
             .dispatch_event(WindowEvent::PointerReleased { position, button });
         check(original_pane, 1, "SELECT 2");
         // Click at the release point so Slint does not count a double-click (rename).
         click_at(w, position.x, position.y);
         check(pane, 0, "SELECT 1");
-        click_at(w, x + 120.0, 70.0);
+        click_at(w, x + 120.0, y);
         check(pane, 1, "SELECT 2");
     }
 }
