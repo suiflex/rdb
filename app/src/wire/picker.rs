@@ -1089,6 +1089,10 @@ fn wire_screen_harness(
         }
     }
     pin_theme(window);
+    if screen == "query-tab-switch" && mock::mock_mode() {
+        schedule_query_tab_switch(window, load_editor_text);
+        return;
+    }
     if screen == "theme-cycle" {
         schedule_theme_cycle(window);
         return;
@@ -2523,6 +2527,71 @@ fn schedule_tab_flow_scenarios(window: &MainWindow, screen: &str) {
             );
         }
         _ => {}
+    }
+}
+
+fn schedule_query_tab_switch(window: &MainWindow, load: &PaneTextFn) {
+    let load = load.clone();
+    sequence(
+        window,
+        vec![
+            (
+                "open two queries per pane",
+                Rc::new(|_| true),
+                Rc::new(move |w| {
+                    w.set_connected(true);
+                    for pane in 0..=1 {
+                        for sql in ["SELECT 1", "SELECT 2"] {
+                            w.invoke_new_tab_in_group(pane);
+                            load(pane as usize, sql);
+                        }
+                    }
+                }),
+            ),
+            (
+                "switch query tabs",
+                Rc::new(|w| w.get_split()),
+                Rc::new(check_query_tab_switch),
+            ),
+        ],
+    );
+}
+
+fn check_query_tab_switch(w: &MainWindow) {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    // First tab in each strip at 1280x800. A 24px drag cancels the click
+    // but falls short of the 48px move between groups.
+    for (pane, x) in [(0, 450.0), (1, 890.0)] {
+        let check = |focus, index, sql: &str| {
+            let (active, lines) = if pane == 0 {
+                (w.get_active_tab(), w.get_editor_lines())
+            } else {
+                (w.get_p1_active_tab(), w.get_p1_editor_lines())
+            };
+            let line = lines.row_data(0).unwrap_or_default();
+            let text: String = line.iter().map(|span| span.text.to_string()).collect();
+            if w.get_active_pane() != focus || active != index || text != sql {
+                screen_fail(&format!(
+                    "pane {pane}: expected tab {index} ({sql}), got {active} ({text})"
+                ));
+            }
+        };
+        let original_pane = w.get_active_pane();
+        let position = slint::LogicalPosition::new(x, 70.0);
+        let button = PointerEventButton::Left;
+        w.window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        let position = slint::LogicalPosition::new(x + 24.0, 70.0);
+        w.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        w.window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+        check(original_pane, 1, "SELECT 2");
+        // Click at the release point so Slint does not count a double-click (rename).
+        click_at(w, position.x, position.y);
+        check(pane, 0, "SELECT 1");
+        click_at(w, x + 120.0, 70.0);
+        check(pane, 1, "SELECT 2");
     }
 }
 
