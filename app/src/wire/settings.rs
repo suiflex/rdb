@@ -120,7 +120,7 @@ pub(crate) fn wire(window: &MainWindow, state: &AppState, fns: &AppFns) {
     let apply_mode = {
         let settings = settings.clone();
         move |w: &MainWindow, mode: rdb_connstore::ThemeMode| {
-            w.global::<Theme>().set_mode(mode.to_index());
+            w.invoke_transition_theme(mode.to_index());
             let _ = settings.borrow_mut().update(|s| s.theme = mode);
         }
     };

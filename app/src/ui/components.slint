@@ -529,7 +529,7 @@ component AppDropDownRow inherits StateLayerArea {
         }
         Text {
             text: root.text;
-            color: root.has-hover ? white
+            color: root.has-hover ? MaterialPalette.on_primary
                 : (root.enabled ? MaterialPalette.on_surface : MaterialPalette.on_surface.with-alpha(MaterialPalette.disable_opacity));
             font-size: MaterialTypography.body_medium.font_size;
             vertical-alignment: center;
@@ -537,7 +537,7 @@ component AppDropDownRow inherits StateLayerArea {
         }
         if root.trailing-text != "": Text {
             text: root.trailing-text;
-            color: root.has-hover ? white : MaterialPalette.on_surface_variant;
+            color: root.has-hover ? MaterialPalette.on_primary : MaterialPalette.on_surface_variant;
             font-size: MaterialTypography.body_small.font_size;
             vertical-alignment: center;
         }
@@ -654,6 +654,67 @@ export component IndexDropDown {
         selected(i) => {
             root.current-index = i;
             root.selected(i);
+        }
+    }
+}
+
+// All theme options remain visible and track the active mode directly.
+export component ThemePicker inherits VerticalLayout {
+    callback selected(int);
+    spacing: Tokens.sp2;
+    for row in [0, 1]: HorizontalLayout {
+        spacing: Tokens.sp2;
+        for column in [0, 1, 2, 3]: StateLayerArea {
+            property <int> mode: row * 4 + column;
+            property <bool> active: mode == Tokens.theme-mode;
+            property <color> preview-canvas: Tokens.theme-colors-for-mode(mode).canvas;
+            property <color> preview-accent: Tokens.theme-colors-for-mode(mode).accent;
+            height: 46px;
+            horizontal-stretch: 1;
+            color: Tokens.text;
+            border-radius: Tokens.radius;
+            accessible-role: radio-button;
+            accessible-label: Tokens.theme-name-for-mode(mode);
+            accessible-checkable: true;
+            accessible-checked: active;
+            accessible-action-default => { root.selected(mode); }
+            clicked => { root.selected(mode); }
+            Rectangle {
+                width: 100%;
+                height: 100%;
+                border-radius: Tokens.radius;
+                background: active ? Tokens.accent-tint : parent.has-hover ? Tokens.chrome : Tokens.card;
+                border-width: active || parent.has-focus ? 2px : 1px;
+                border-color: active || parent.has-focus ? Tokens.accent : Tokens.border-strong;
+                HorizontalLayout {
+                    padding: Tokens.sp2;
+                    spacing: Tokens.sp1;
+                    Rectangle {
+                        width: 16px;
+                        height: 22px;
+                        border-radius: 3px;
+                        background: preview-canvas;
+                        border-width: 1px;
+                        border-color: Tokens.border-strong;
+                        Rectangle {
+                            x: 3px;
+                            y: 4px;
+                            width: 10px;
+                            height: 5px;
+                            border-radius: 1px;
+                            background: preview-accent;
+                        }
+                    }
+                    Text {
+                        text: Tokens.theme-name-for-mode(mode);
+                        color: active ? Tokens.on-tint : Tokens.text;
+                        font-size: Tokens.font-sm;
+                        font-weight: active ? Tokens.weight-emphasis : 400;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
         }
     }
 }
