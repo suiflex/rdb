@@ -22,6 +22,7 @@ tests independently. Run `make help` for the full target list.
 ```bash
 make fe-build     # build the rdb UI (FE)
 make fe-run       # run the UI
+make fe-run-mock  # run the UI with seeded mock data
 make be-build     # build backend crates only (no FE)
 make be-test      # test backend crates only
 make fmt-check    # format check   (make fmt to apply)
