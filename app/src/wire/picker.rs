@@ -1089,6 +1089,10 @@ fn wire_screen_harness(
         }
     }
     pin_theme(window);
+    if screen == "theme-cycle" {
+        schedule_theme_cycle(window);
+        return;
+    }
     schedule_connect_timer(window, store, &screen);
     schedule_multi_connection_scenario(window, store, &screen);
     schedule_sql_open_timer(window, &screen);
@@ -1440,6 +1444,62 @@ fn sequence(window: &MainWindow, steps: Vec<(&'static str, ScreenCond, ScreenAct
             }
         },
     );
+}
+
+/// Exercises live selection and completion of each transition, rather than
+/// pinning a single palette before the screenshot.
+fn schedule_theme_cycle(window: &MainWindow) {
+    let mut steps: Vec<(&'static str, ScreenCond, ScreenAct)> = vec![];
+    let palettes = [
+        (1, (250, 251, 253)),
+        (2, (24, 29, 36)),
+        (3, (25, 25, 25)),
+        (4, (16, 26, 43)),
+        (5, (24, 36, 30)),
+        (6, (250, 246, 238)),
+        (7, (255, 255, 255)),
+    ];
+    for (mode, (r, g, b)) in palettes {
+        steps.push((
+            "previous theme settled",
+            Rc::new(|w| w.global::<Tokens>().get_transition_progress() >= 1.0),
+            Rc::new(move |w| {
+                w.set_settings_open(true);
+                let tokens = w.global::<Tokens>();
+                let previous = tokens.get_canvas();
+                let changed = tokens.get_theme_mode() != mode;
+                w.invoke_set_theme_mode(mode);
+                if tokens.get_theme_mode() != mode
+                    || (changed
+                        && (tokens.get_transition_progress() != 0.0
+                            || tokens.get_canvas() != previous))
+                {
+                    screen_fail("theme did not begin from the displayed palette");
+                }
+            }),
+        ));
+        steps.push((
+            "theme transition completed",
+            Rc::new(move |w| {
+                let tokens = w.global::<Tokens>();
+                tokens.get_transition_progress() >= 1.0
+                    && tokens.get_canvas() == slint::Color::from_rgb_u8(r, g, b)
+            }),
+            Rc::new(|_| {}),
+        ));
+    }
+    steps.push((
+        "cycle returns to system",
+        Rc::new(|_| true),
+        Rc::new(|w| {
+            w.invoke_cycle_theme();
+            if w.global::<Tokens>().get_theme_mode() != 0 {
+                screen_fail("theme cycle did not return to System");
+            }
+            eprintln!("theme-cycle verified all modes");
+        }),
+    ));
+    sequence(window, steps);
 }
 
 /// Whether the connection at store index `idx` has an open driver right now,

@@ -68,6 +68,7 @@ shortcuts
 tooltip
 zoom
 settings
+theme-cycle
 settings-updates
 settings-about
 settings-mcp
@@ -116,7 +117,7 @@ for screen in $SCREENS; do
   # multi-connection drives two connects, a table open, a tab switch and a new
   # tab before it asserts; the default delay shoots the frame mid-scenario.
   delay=$DELAY
-  case "$screen" in multi-connection|multi-connection-sidebar|agent-multi-connection|prod-confirm) [ "$DELAY" -lt 12000 ] && delay=12000;; esac
+  case "$screen" in multi-connection|multi-connection-sidebar|agent-multi-connection|prod-confirm|theme-cycle) [ "$DELAY" -lt 12000 ] && delay=12000;; esac
   (
     export RDB_MOCK=1
     export RDB_SCREEN="$screen"
