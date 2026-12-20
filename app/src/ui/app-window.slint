@@ -9,7 +9,7 @@ import {
     MenuItem as MaterialMenuItem
 } from "@material";
 import {
-    AppTextField, AppMenu, IndexDropDown, SearchCommandPill, BreadcrumbChip, DbBadge, IconButton, OutlineChip, PrimaryButton, SecondaryButton, FormField, SelectBox, SettingsSectionHeader, TextButton, Toggle, ToggleRow, ChoiceRow, DangerButton, Tooltip, TooltipArea, Shortcut
+    AppTextField, AppMenu, IndexDropDown, SearchCommandPill, BreadcrumbChip, DbBadge, IconButton, OutlineChip, PrimaryButton, SecondaryButton, FormField, SelectBox, SettingsSectionHeader, TextButton, ThemePicker, Toggle, ToggleRow, ChoiceRow, DangerButton, Tooltip, TooltipArea, Shortcut
 } from "components.slint";
 export { Shortcut }
 import { NavCluster } from "nav-cluster.slint";
@@ -70,6 +70,17 @@ export component MainWindow inherits Window {
     changed width => { root.agent-layout-width = root.width; }
     function apply-material-scheme() {
         MaterialPalette.schemes = { light: root.material-scheme, dark: root.material-scheme };
+    }
+
+    public function transition-theme(mode: int) {
+        Tokens.transition-to(mode);
+    }
+    Timer {
+        interval: 16ms;
+        running: Tokens.transition-progress < 1;
+        triggered => {
+            Tokens.transition-progress = min(1, Tokens.transition-progress + 0.1);
+        }
     }
 
     // Native menu bar (renders as the macOS menu bar). Items are thin
@@ -3718,37 +3729,13 @@ callback create-table-commit();
                     VerticalLayout {
                         spacing: Tokens.sp3;
                         SettingsSectionHeader { label: "Appearance"; }
-                        // Three states, so this cannot be a switch. "System"
-                        // hands the choice to the OS and tracks it live.
-                        HorizontalLayout {
-                            alignment: space-between;
-                            spacing: Tokens.sp3;
-                            VerticalLayout {
-                                alignment: center;
-                                Text {
-                                    text: "Theme";
-                                    color: Tokens.text;
-                                    font-size: 13px;
-                                }
-                            }
-                            // App-owned dropdown re-seeds the selected label
-                            // whenever the settings content is rebuilt.
-                            IndexDropDown {
-                                width: 160px;
-                                items: [
-                                    { text: "System", enabled: true },
-                                    { text: "Light", enabled: true },
-                                    { text: "Dark", enabled: true },
-                                    { text: "Graphite", enabled: true },
-                                    { text: "Midnight", enabled: true },
-                                    { text: "Forest", enabled: true },
-                                    { text: "Sand", enabled: true },
-                                    { text: "Paper", enabled: true },
-                                ];
-                                // Indices match Tokens.theme-mode.
-                                init => { self.current-index = Tokens.theme-mode; }
-                                selected(i) => { root.set-theme-mode(i); }
-                            }
+                        Text {
+                            text: "Theme";
+                            color: Tokens.text;
+                            font-size: Tokens.font-md;
+                        }
+                        ThemePicker {
+                            selected(mode) => { root.set-theme-mode(mode); }
                         }
                         ToggleRow {
                             label: "Sidebar on the right";

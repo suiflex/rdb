@@ -36,14 +36,16 @@ export global Tokens {
         theme-mode == 0 ? Palette.color-scheme == ColorScheme.dark :
         theme-mode >= 2 && theme-mode <= 5;
 
-    out property <string> theme-name:
-        theme-mode == 1 ? "Light" :
-        theme-mode == 2 ? "Dark" :
-        theme-mode == 3 ? "Graphite" :
-        theme-mode == 4 ? "Midnight" :
-        theme-mode == 5 ? "Forest" :
-        theme-mode == 6 ? "Sand" :
-        theme-mode == 7 ? "Paper" : "System";
+    out property <string> theme-name: theme-name-for-mode(theme-mode);
+    public pure function theme-name-for-mode(mode: int) -> string {
+        return mode == 1 ? "Light" :
+            mode == 2 ? "Dark" :
+            mode == 3 ? "Graphite" :
+            mode == 4 ? "Midnight" :
+            mode == 5 ? "Forest" :
+            mode == 6 ? "Sand" :
+            mode == 7 ? "Paper" : "System";
+    }
 
     property <ThemeColors> light-colors: {
         chrome: #F1F3F6, sidebar: #E9EDF2, canvas: #FAFBFD, card: #FFFFFF,
@@ -87,13 +89,43 @@ export global Tokens {
         accent: #34634A, hover: #244B37, tint: #E0EBE3, on-tint: #254D36,
         on-accent: #FFFFFF, editor-line: #F1F3EF,
     };
-    property <ThemeColors> colors:
-        theme-mode == 3 ? graphite-colors :
-        theme-mode == 4 ? midnight-colors :
-        theme-mode == 5 ? forest-colors :
-        theme-mode == 6 ? sand-colors :
-        theme-mode == 7 ? paper-colors :
-        dark ? dark-colors : light-colors;
+    public pure function theme-colors-for-mode(mode: int) -> ThemeColors {
+        return mode == 3 ? graphite-colors :
+            mode == 4 ? midnight-colors :
+            mode == 5 ? forest-colors :
+            mode == 6 ? sand-colors :
+            mode == 7 ? paper-colors :
+            mode == 2 || (mode == 0 && Palette.color-scheme == ColorScheme.dark) ? dark-colors : light-colors;
+    }
+
+    // Globals cannot animate directly. The window advances this blend while
+    // the current colors remain bound to both the native and Material UI.
+    in-out property <float> transition-progress: 1;
+    property <ThemeColors> target-colors: theme-colors-for-mode(theme-mode);
+    property <ThemeColors> previous-colors: target-colors;
+    property <float> eased-progress: transition-progress * transition-progress * (3 - 2 * transition-progress);
+    property <ThemeColors> colors: {
+        chrome: target-colors.chrome.mix(previous-colors.chrome, eased-progress),
+        sidebar: target-colors.sidebar.mix(previous-colors.sidebar, eased-progress),
+        canvas: target-colors.canvas.mix(previous-colors.canvas, eased-progress),
+        card: target-colors.card.mix(previous-colors.card, eased-progress),
+        text: target-colors.text.mix(previous-colors.text, eased-progress),
+        dim: target-colors.dim.mix(previous-colors.dim, eased-progress),
+        faint: target-colors.faint.mix(previous-colors.faint, eased-progress),
+        accent: target-colors.accent.mix(previous-colors.accent, eased-progress),
+        hover: target-colors.hover.mix(previous-colors.hover, eased-progress),
+        tint: target-colors.tint.mix(previous-colors.tint, eased-progress),
+        on-tint: target-colors.on-tint.mix(previous-colors.on-tint, eased-progress),
+        on-accent: target-colors.on-accent.mix(previous-colors.on-accent, eased-progress),
+        editor-line: target-colors.editor-line.mix(previous-colors.editor-line, eased-progress),
+    };
+    public function transition-to(mode: int) {
+        if mode != theme-mode {
+            previous-colors = colors;
+            transition-progress = 0;
+            theme-mode = mode;
+        }
+    }
 
     // Surfaces and separator tones follow the palette.
     out property <color> chrome: colors.chrome;
