@@ -1,32 +1,72 @@
 name: release-build
 
 # A version-tag push builds the release and updates all distribution channels.
-# workflow_dispatch is an npm-only recovery path for an existing release tag.
+# Manual runs default to npm only. Full recovery builds the original tagged commit.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to publish to npm
+        description: Existing release tag (vX.Y.Z)
         required: true
         type: string
+      full:
+        description: Rebuild the latest empty release and publish all channels
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
+  source:
+    if: github.event_name == 'push' || inputs.full
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Resolve the release commit
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          sha="$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+              echo "::error::Expected a stable release tag (vX.Y.Z)"
+              exit 1
+            }
+            # A dispatch runs on the workflow branch. Pin all builds to the tag.
+            repo="repos/$GITHUB_REPOSITORY"
+            if ! gh api "$repo/releases/latest" | jq -e --arg tag "$RELEASE_TAG" \
+              '.tag_name == $tag and .assets == [] and .immutable != true' >/dev/null; then
+              echo "::error::Full recovery requires the latest mutable release with no assets"
+              exit 1
+            fi
+            sha=$(gh api "$repo/commits/refs/tags/$RELEASE_TAG" --jq .sha)
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "Building $RELEASE_TAG from $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   build:
-    if: github.event_name == 'push'
+    needs: source
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14 # Apple Silicon
+          - os: macos-26 # Apple Silicon
             target: aarch64-apple-darwin
             ext: tar.gz
             native_asset: rdb-aarch64-apple-darwin.dmg
-          - os: macos-14 # cross-compile Intel on Apple Silicon (no scarce macos-13)
+          - os: macos-26 # cross-compile Intel on Apple Silicon
             target: x86_64-apple-darwin
             ext: tar.gz
             native_asset: rdb-x86_64-apple-darwin.dmg
@@ -54,6 +94,8 @@ jobs:
     continue-on-error: ${{ matrix.experimental || false }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.sha }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -96,7 +138,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         env:
-          VERSION: ${{ github.ref_name }}
+          VERSION: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
           app="RDB.app"
@@ -155,17 +197,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          gh release upload "${{ github.ref_name }}" \
+          gh release upload "$RELEASE_TAG" \
             "rdb-${{ matrix.target }}.${{ matrix.ext }}" \
-            "${{ matrix.native_asset }}" --clobber
+            "${{ matrix.native_asset }}" ${{ github.event_name == 'push' && '--clobber' || '' }}
 
   # ---- publish jobs: siblings, both need `build`, neither needs the other ----
   # A failure in one does NOT cancel the other (GitHub only cancels a job's own
   # dependents). Single shared PAT: secrets.TAP_PUBLISH_TOKEN.
 
   update-website-release:
-    if: github.event_name == 'push'
-    needs: [build]
+    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -177,7 +218,6 @@ jobs:
           node-version: 22
       - name: Refresh website release data
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm --prefix website run fetch-release
       - name: Open and merge website release data PR
@@ -192,20 +232,20 @@ jobs:
             echo "website release data already current"
             exit 0
           fi
-          branch="chore/website-release-${{ github.ref_name }}"
+          branch="chore/website-release-$RELEASE_TAG"
           pr_number="$(gh pr list --base develop --head "$branch" --state open --json number --jq '.[0].number // ""')"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git checkout -B "$branch"
           git add website/src/data/release.json
-          git commit -m "docs: update website release data for ${{ github.ref_name }}"
+          git commit -m "docs: update website release data for $RELEASE_TAG"
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git fetch origin "+refs/heads/$branch:refs/remotes/origin/$branch" || true
           git push --force-with-lease origin "$branch"
           if [ -z "$pr_number" ]; then
             pr_url="$(gh pr create --base develop --head "$branch" \
-              --title "docs: update website release data for ${{ github.ref_name }}" \
-              --body "Automated release-data refresh for ${{ github.ref_name }}.")"
+              --title "docs: update website release data for $RELEASE_TAG" \
+              --body "Automated release-data refresh for $RELEASE_TAG.")"
             pr_number="${pr_url##*/}"
           fi
           # Auto-merge is off on this repo, so keep retrying until the ruleset
@@ -221,15 +261,16 @@ jobs:
           echo "::error::website release data PR #$pr_number still blocked after 20 min"; exit 1
 
   publish-homebrew:
-    if: github.event_name == 'push'
-    needs: [build]
+    needs: [source, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.sha }}
       - name: Render formula and push to tap
         env:
           GH_TOKEN: ${{ secrets.TAP_PUBLISH_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ env.RELEASE_TAG }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -311,8 +352,7 @@ jobs:
   # matching release asset (already uploaded by `build`) at the user's install
   # time, so this job only ships the tiny installer, not the binaries.
   publish-npm:
-    if: github.event_name == 'push'
-    needs: [build]
+    needs: [source, build]
     runs-on: ubuntu-latest
     # OIDC Trusted Publishing: no NPM_TOKEN. The npm package trusts this repo +
     # workflow + `Release` environment; GitHub mints a short-lived OIDC token.
@@ -322,6 +362,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: 20
@@ -334,7 +376,7 @@ jobs:
       # the crate version (release-please's file sync can lag a release).
       - name: Set version from tag
         working-directory: npm
-        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+        run: npm version "${RELEASE_TAG#v}" --no-git-tag-version --allow-same-version
       - name: Publish to npm
         working-directory: npm
         run: npm publish --access public
@@ -343,7 +385,7 @@ jobs:
   # intentionally separate from the tag path: release assets and package taps
   # have already succeeded, so a retry must not rebuild or overwrite them.
   recover-npm:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.full
     runs-on: ubuntu-latest
     environment: Release
     permissions:
@@ -361,23 +403,22 @@ jobs:
         run: npm install -g npm@11.5.2
       - name: Set version from tag
         working-directory: npm
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
         run: npm version "${RELEASE_TAG#v}" --no-git-tag-version --allow-same-version
       - name: Publish to npm
         working-directory: npm
         run: npm publish --access public
 
   publish-scoop:
-    if: github.event_name == 'push'
-    needs: [build]
+    needs: [source, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.source.outputs.sha }}
       - name: Render manifest and push to bucket
         env:
           GH_TOKEN: ${{ secrets.TAP_PUBLISH_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ env.RELEASE_TAG }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
