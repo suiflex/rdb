@@ -1,78 +1,78 @@
 {
-  "tag": "v0.50.1",
-  "published": "2026-11-03",
+  "tag": "v0.51.0",
+  "published": "2026-12-21",
   "assets": [
     {
       "name": "rdb-aarch64-apple-darwin.dmg",
-      "size": 24765661,
-      "sha256": "4daeeba98a216cbf0870d73496303286f1fd4edd4a1f880ab20838c6289c600e",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-aarch64-apple-darwin.dmg"
+      "size": 25135730,
+      "sha256": "3f9ad4186b43686a69b8a55d0bdadb4f10ddeafd5ba620beb6c59ce3ef8e712a",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-aarch64-apple-darwin.dmg"
     },
     {
       "name": "rdb-aarch64-apple-darwin.tar.gz",
-      "size": 23728960,
-      "sha256": "b930f1807515a2e27d9ae82ad7a32d60a8c38916fcea8b2d30b74125a7128921",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-aarch64-apple-darwin.tar.gz"
+      "size": 24273408,
+      "sha256": "70fec5988634a87ab099ad6853d1db509f989bf31c0d95a95625f2ac4c0dcd45",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-aarch64-apple-darwin.tar.gz"
     },
     {
       "name": "rdb-aarch64-pc-windows-msvc.exe",
-      "size": 28514304,
-      "sha256": "d13cf354c850b5dfe3a2ef502dbfc0bb4656330d73c46132493ce7dee7e4eabf",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-aarch64-pc-windows-msvc.exe"
+      "size": 29494272,
+      "sha256": "6c74af5ecdf3949b5fc9040c186a137c360d67ad9c9723065ffca96eddaee067",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-aarch64-pc-windows-msvc.exe"
     },
     {
       "name": "rdb-aarch64-pc-windows-msvc.zip",
-      "size": 24469825,
-      "sha256": "5b32a6e60818e81ae5e1ef9b0f17fe45a0cfc3baf4bc09b5874fbfc8952ae9df",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-aarch64-pc-windows-msvc.zip"
+      "size": 25098239,
+      "sha256": "02312826384679738ecb1ce405ac6af9edaa2842b9a13cd063a240bf32a85eaa",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-aarch64-pc-windows-msvc.zip"
     },
     {
       "name": "rdb-aarch64-unknown-linux-gnu",
-      "size": 32280328,
-      "sha256": "3bb3f7ed9f6bf7ebcf2f019801f37f73977eb01405f10918ce90e04ef9911f2a",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-aarch64-unknown-linux-gnu"
+      "size": 33592944,
+      "sha256": "480536eb515ffa85430a9aaa1c572d13593219440b857490265b8cc9ea9cc5dc",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-aarch64-unknown-linux-gnu"
     },
     {
       "name": "rdb-aarch64-unknown-linux-gnu.tar.gz",
-      "size": 28527734,
-      "sha256": "32f7cc75d2bcc8a72e75b6b7441ec4d01d7685b42dacdd0fdbaeb264a6296275",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-aarch64-unknown-linux-gnu.tar.gz"
+      "size": 29402577,
+      "sha256": "beb04071c663b027c6c116ef4345bde1d24dc9c6e61b7732fe545387f3b96495",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-aarch64-unknown-linux-gnu.tar.gz"
     },
     {
       "name": "rdb-x86_64-apple-darwin.dmg",
-      "size": 30083239,
-      "sha256": "eb890a749ef8ff6fa9233ca6f6aa50d99a5aa92d4f3c1afe93cb7658dd0696ef",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-x86_64-apple-darwin.dmg"
+      "size": 30830989,
+      "sha256": "83a27e7ef33b1eda3f76573e1f26d127aebcf4f88cebc2bfe311d712404d41e2",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-x86_64-apple-darwin.dmg"
     },
     {
       "name": "rdb-x86_64-apple-darwin.tar.gz",
-      "size": 26473283,
-      "sha256": "6990fe25b0c97550b9f84e3d47242e1116912fded70acb13d1794df06393ee9a",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-x86_64-apple-darwin.tar.gz"
+      "size": 27155724,
+      "sha256": "9fbfe4ff4a017bd94eea70db604231faf4b58bcd081425f61d1d464d6ffcee01",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-x86_64-apple-darwin.tar.gz"
     },
     {
       "name": "rdb-x86_64-pc-windows-msvc.exe",
-      "size": 30725120,
-      "sha256": "686b80be364e72507cec100cc01c183683b077b933566961dda6cbf65cac74af",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-x86_64-pc-windows-msvc.exe"
+      "size": 31705088,
+      "sha256": "49d59d0c6180486a6bc28c6f5d17d4ae0a29faba351d8eaed38531a694feb9ba",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-x86_64-pc-windows-msvc.exe"
     },
     {
       "name": "rdb-x86_64-pc-windows-msvc.zip",
-      "size": 25660507,
-      "sha256": "ab479b76c07a468c1c38343e756ca726f0f35b81940597ba536adb1903d1733a",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-x86_64-pc-windows-msvc.zip"
+      "size": 26284564,
+      "sha256": "1f338c9fc6ecf15db58946679a9ab06800173b48ae7f47bfa22e734b9f13c0ec",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-x86_64-pc-windows-msvc.zip"
     },
     {
       "name": "rdb-x86_64-unknown-linux-gnu",
-      "size": 39318096,
-      "sha256": "afd36f7d780f68a481d7fb9ca6b70a887c564e53059ea7487166ec089bce6556",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-x86_64-unknown-linux-gnu"
+      "size": 40967416,
+      "sha256": "47aa0db1dc0fff7f53b3763a18e4a641ec7022386bc29d93de51faa33dbd4735",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-x86_64-unknown-linux-gnu"
     },
     {
       "name": "rdb-x86_64-unknown-linux-gnu.tar.gz",
-      "size": 29767197,
-      "sha256": "3686f753cad081fc9b22610af2403db501a30665ff962788f584b3b07cb2df01",
-      "url": "https://github.com/suiflex/rdb/releases/download/v0.50.1/rdb-x86_64-unknown-linux-gnu.tar.gz"
+      "size": 30660519,
+      "sha256": "f382780ee5ac4c830d2b7dbaffecdf89e8aba4693063c949572ebcddb1b4151f",
+      "url": "https://github.com/suiflex/rdb/releases/download/v0.51.0/rdb-x86_64-unknown-linux-gnu.tar.gz"
     }
   ]
 }
