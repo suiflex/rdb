@@ -25,7 +25,7 @@ export function url(path: string): string {
 export const NAV = [
   { label: "Features", href: "/features" },
   { label: "Databases", href: "/features#databases" },
-  { label: "Downloads", href: "/download" },
+  { label: "Open source", href: "/open-source" },
   { label: "Docs", href: "/docs" },
 ] as const;
 

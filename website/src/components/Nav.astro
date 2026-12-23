@@ -3,16 +3,16 @@ import Logo from "./Logo.astro";
 import { GITHUB, NAV, PRODUCT, url } from "../config";
 ---
 
-<header class="sticky top-0 z-40 border-b border-line bg-ink/88 backdrop-blur">
+<header class="sticky top-0 z-40 border-b border-line bg-ink">
   <nav
-    class="mx-auto flex h-20 max-w-[1320px] items-center gap-6 px-5 sm:px-6"
+    class="mx-auto flex h-16 w-[92%] max-w-[1380px] items-center gap-6"
     aria-label="Main"
   >
     <a href={url("/")} class="flex items-center gap-3 font-display text-lg font-semibold tracking-[0]">
       <Logo class="h-8 w-8 rounded-[6px] ring-1 ring-line" />
       <span class="leading-tight">
         {PRODUCT}
-        <small class="block font-mono text-[0.58rem] font-normal uppercase text-fg-3">A Suiflex product</small>
+        <small class="block font-mono text-[0.58rem] font-normal uppercase text-fg-3">by Suiflex</small>
       </span>
     </a>
 
@@ -36,7 +36,7 @@ import { GITHUB, NAV, PRODUCT, url } from "../config";
       </a>
       <a
         href={url("/download")}
-        class="ml-2 rounded-[6px] bg-fg px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-accent hover:text-white"
+        class="ml-2 rounded-[6px] bg-fg px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:bg-accent hover:text-accent-ink"
       >
         Download
       </a>
@@ -73,7 +73,7 @@ import { GITHUB, NAV, PRODUCT, url } from "../config";
       </a>
       <a
         href={url("/download")}
-        class="mt-1 rounded-[6px] bg-fg px-3 py-2.5 text-center font-semibold text-ink hover:bg-accent hover:text-white"
+        class="mt-1 rounded-[6px] bg-fg px-3 py-2.5 text-center font-semibold text-ink hover:bg-accent hover:text-accent-ink"
       >
         Download
       </a>

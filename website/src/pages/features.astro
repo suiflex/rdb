@@ -1,152 +1,58 @@
 ---
+import "../styles/features.css";
+import FeatureIcon from "../components/FeatureIcon.astro";
+import { Image } from "astro:assets";
 import Base from "../layouts/Base.astro";
 import Engines from "../components/Engines.astro";
-import Screenshot from "../components/Screenshot.astro";
-import { REPO_LINKS, url } from "../config";
-import shotConnections from "../assets/shots/connections.png";
-import shotSql from "../assets/shots/sql.png";
+import { features } from "../data/features";
+import { url } from "../config";
 
-const groups = [
-  {
-    title: "Connections",
-    intro: "Getting in should be the easy part.",
-    items: [
-      ["Saved connections", "Organize connections into groups, star favorites, and drag to reorder."],
-      ["Paste a URL", "Drop in a postgres:// or mongodb:// DSN and the form fills itself."],
-      ["Test before saving", "One click verifies credentials against the live server."],
-      ["Import and export", "Move your connection list between machines as JSON or CSV. Passwords stay in the keychain and are never exported."],
-    ],
-  },
-  {
-    title: "SQL editor",
-    intro: "Built like an editor, not a form field.",
-    items: [
-      ["Syntax highlighting", "A per-line lexer keeps highlighting instant, even in long scripts."],
-      ["Multi-statement scripts", "Run a whole script; execution stops at the first error and tells you which statement failed."],
-      ["Run selection", "Select part of a script and execute just that."],
-      ["Format and explain", "Reformat messy SQL, or prefix any query with its execution plan."],
-      ["Split panes and tab groups", "Two editors side by side, each with its own tabs, results, and running query."],
-      ["Find", "Case-insensitive search inside the editor with match stepping."],
-    ],
-  },
-  {
-    title: "Data grid",
-    intro: "Browse millions of rows without babysitting a spinner.",
-    items: [
-      ["Batched loading", "Rows stream in as you scroll instead of loading the entire result up front."],
-      ["Virtualized rendering", "Only visible cells are drawn, so huge results stay smooth."],
-      ["Server-side filters", "Column filters compile to WHERE clauses and run on the database, not in the app."],
-      ["Safe editing", "Edit cells with a pending-changes model: review, commit, or roll back. Tables without a primary key stay read-only, and the grid tells you why."],
-      ["Export results", "CSV or JSON through your OS native save dialog."],
-    ],
-  },
-  {
-    title: "Navigation",
-    intro: "The whole app is reachable from the keyboard.",
-    items: [
-      ["Schema sidebar", "Databases, tables, collections, keys, and columns in one tree. Dock it left or right, or collapse it to an icon rail."],
-      ["Command palette", "Cmd+K fuzzy-searches connections and schema objects."],
-      ["One-click browse", "Click any table to auto-run a SELECT * or find and land in the grid."],
-      ["Light and dark", "Both themes ship; pick one or follow the system."],
-    ],
-  },
-];
+const topics = [...features, { id: "databases", title: "Supported databases" }];
 ---
 
-<Base
-  title="RDB features: editor, data grid, and eleven database engines"
-  description="What ships in RDB today: a real SQL editor with split panes, a virtualized data grid with server-side filters, keychain-backed credentials, and support for eleven database engines."
-  path="/features"
->
-  <section class="page-hero">
-    <div class="page-hero-inner wide">
-      <p class="page-kicker">Features in the current release</p>
-      <h1 class="page-title wide">Everything here ships today.</h1>
-      <p class="page-lede">
-        No roadmap promises on this page. If a feature is listed, it is in the
-        current release and you can try it in the next five minutes.
-      </p>
+<Base title="RDB features: database workspace, Assistant, CLI and MCP" description="Explore RDB connections, schema tools, the query editor, charts, data transfers, Assistant, MCP registration, and desktop preferences." path="/features">
+  <div class="feature-manual">
+    <aside class="feature-index">
+      <h1>Features</h1>
+      <nav aria-label="Feature index">
+        {topics.map(topic => <a href={`#${topic.id}`}><FeatureIcon id={topic.id} />{topic.title}</a>)}
+      </nav>
+      <select aria-label="Choose a feature">
+        {topics.map(topic => <option value={topic.id}>{topic.title}</option>)}
+      </select>
+    </aside>
+    <div class="entries">
+      {features.map((group, index) => (
+        <section id={group.id}>
+          <h2>{group.title}</h2>
+          {group.image && <figure>
+            <a href={group.image.src}><Image src={group.image} widths={[640, 960, 1280]} sizes="(max-width: 740px) 92vw, (max-width: 1200px) 65vw, 920px" loading={index ? "lazy" : "eager"} alt={group.caption} /></a>
+            <figcaption>{group.caption}</figcaption>
+          </figure>}
+          <dl>{group.items.map(([term, detail]) => <div><dt>{term}</dt><dd>{detail}</dd></div>)}</dl>
+          {group.id === "preferences" && <a class="theme-link" href={url("/#themes")}>Compare all interface themes ↗</a>}
+        </section>
+      ))}
+      <section id="databases"><h2>Supported databases</h2><Engines /></section>
     </div>
-  </section>
-
-  <section class="page-section">
-    <div class="section-inner wide">
-      <div class="card-grid two">
-        <Screenshot
-          src={shotConnections}
-          alt="RDB connection picker with saved PostgreSQL, MySQL, and Redis connections organized in groups"
-          sizes="(min-width: 1024px) 640px, 94vw"
-          priority
-          chrome
-          label="connections / saved"
-          status="ready"
-        />
-        <Screenshot
-          src={shotSql}
-          alt="RDB SQL editor with a query and its results grid"
-          sizes="(min-width: 1024px) 640px, 94vw"
-          priority
-          chrome
-          label="editor / query"
-          status="running"
-        />
-      </div>
-    </div>
-  </section>
-
-  {
-    groups.map((group) => (
-      <section class="page-section">
-        <div class="section-inner wide section-grid">
-          <div>
-            <p class="page-kicker">{group.title}</p>
-            <h2 class="section-title">{group.intro}</h2>
-          </div>
-          <dl class="card-grid two">
-            {group.items.map(([term, detail]) => (
-              <div class="card">
-                <dt>{term}</dt>
-                <dd>{detail}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </section>
-    ))
-  }
-
-  <section id="databases" class="page-section light">
-    <div class="section-inner wide">
-      <div class="stream-head">
-        <div>
-          <p class="page-kicker">Supported databases</p>
-          <h2 class="section-title">Eleven engines in one release.</h2>
-        </div>
-        <p>
-          Each engine is its own Rust driver crate speaking the native
-          protocol. They share the same workspace without flattening every
-          database into the same query model.
-        </p>
-      </div>
-      <div class="mt-10">
-        <Engines compact />
-      </div>
-      <p class="page-note">
-        Want an engine that is not listed?
-        <a href={REPO_LINKS.newIssue} rel="noopener">Open a feature request</a>
-        or read <a href={url("/open-source")}>how drivers are added</a>.
-      </p>
-    </div>
-  </section>
-
-  <section class="page-section">
-    <div class="section-inner wide">
-      <div class="closing-line mt-0">
-        <h2>See it on your own <em>data.</em></h2>
-        <div class="closing-actions">
-          <a href={url("/download")} class="home-button primary">Download RDB <span aria-hidden="true">↓</span></a>
-        </div>
-      </div>
-    </div>
-  </section>
+  </div>
+  <script>
+    const picker = document.querySelector<HTMLSelectElement>(".feature-index select")!;
+    const links = document.querySelectorAll<HTMLAnchorElement>(".feature-index nav a");
+    const sections = Array.from(document.querySelectorAll<HTMLElement>(".entries section"));
+    function markCurrent() {
+      const current = sections.filter(section => section.getBoundingClientRect().top <= 170).pop() ?? sections[0];
+      const atEnd = sections.at(-1)!.getBoundingClientRect().bottom <= innerHeight;
+      const id = atEnd ? sections.at(-1)!.id : current.id;
+      picker.value = id;
+      for (const link of links) {
+        if (link.hash === "#" + id) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      }
+    }
+    picker.addEventListener("change", () => { location.hash = picker.value; });
+    addEventListener("scroll", markCurrent, { passive: true });
+    addEventListener("resize", markCurrent);
+    markCurrent();
+  </script>
 </Base>

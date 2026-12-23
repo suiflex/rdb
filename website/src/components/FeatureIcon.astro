@@ -1,0 +1,33 @@
+---
+import Database from "../../../app/src/ui/icons/database.svg";
+import Pencil from "../../../app/src/ui/icons/pencil.svg";
+import Table from "../../../app/src/ui/icons/table.svg";
+import Layers from "../../../app/src/ui/icons/layers.svg";
+import Refresh from "../../../app/src/ui/icons/refresh.svg";
+import Robot from "../../../app/src/ui/icons/robot.svg";
+import Terminal from "../../../app/src/ui/icons/terminal.svg";
+import Settings from "../../../app/src/ui/icons/settings.svg";
+import Rows from "../../../app/src/ui/icons/rows.svg";
+
+const icons = {
+  "connections": Database,
+  "query-editor": Pencil,
+  "results": Table,
+  "schema": Layers,
+  "transfer": Refresh,
+  "assistant": Robot,
+  "mcp": Terminal,
+  "preferences": Settings,
+  "databases": Rows,
+};
+const { id } = Astro.props as { id: keyof typeof icons };
+const Icon = icons[id];
+---
+
+<span aria-hidden="true"><Icon /></span>
+
+<style>
+  span { display: inline-flex; flex: none; color: var(--color-accent-soft); }
+  span :global(svg) { width: 1.25em; height: 1.25em; stroke: currentColor; }
+  :global(h2) span { font-size: .67em; }
+</style>

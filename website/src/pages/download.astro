@@ -92,14 +92,13 @@ const platforms: Platform[] = [
     <div class="section-inner wide">
       <div class="download-list">
         {
-          platforms.map((platform, index) => (
+          platforms.map((platform) => (
             <section
               id={platform.id}
               data-platform={platform.id}
               class="download-platform"
             >
               <div class="platform-summary">
-                <span class="latest">0{index + 1} / PLATFORM</span>
                 <h2>{platform.name}</h2>
                 <p>{platform.hint}</p>
                 <span hidden class="detected-badge">your platform</span>
