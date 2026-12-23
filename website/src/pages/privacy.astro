@@ -9,19 +9,19 @@ const sections = [
   },
   {
     title: "Your queries and data",
-    body: "Queries travel directly between the application and the database servers you configure, using each engine native protocol. Query text, results, and schema information are never sent to any other party.",
+    body: "Queries travel directly between the application and the database servers you configure, using each engine native protocol. When you use the Assistant, the configured model provider receives conversation context, which can include query text, schema information, and tool results. Registered MCP clients can request data within their configured scope.",
   },
   {
     title: "Credentials",
-    body: "Connection passwords are stored in your operating system secret store: Keychain on macOS, libsecret on Linux, Credential Manager on Windows. On systems without a keychain, they fall back to a local file encrypted with AES-GCM. Saved connection metadata is stored as plain JSON on your machine; passwords are never written to it and never included in connection exports.",
+    body: "Connection passwords are stored in your operating system secret store: Keychain on macOS, libsecret on Linux, Credential Manager on Windows. On systems without a keychain, they fall back to a local file encrypted with AES-GCM. Saved connection metadata is stored as plain JSON on your machine; connection exports can include passwords in connection URLs. Protect exported files as credentials.",
   },
   {
-    title: "The one network call",
-    body: "At most once a day, RDB makes a single HTTPS request to the GitHub Releases API to check whether a newer version exists. No identifier or usage data is attached; it is a plain HTTP GET. You can disable this check in Settings, and the app never downloads or installs updates by itself.",
+    title: "Release checks",
+    body: "At most once a day, RDB makes a single HTTPS request to the GitHub Releases API to check whether a newer version exists. No identifier or usage data is attached; it is a plain HTTP GET. You can disable this check in Settings, and choose whether to download available updates automatically.",
   },
   {
     title: "This website",
-    body: "This site is static files. It sets no cookies, runs no analytics, and embeds no third-party scripts. Download links point to GitHub Releases, which is operated by GitHub under its own privacy statement.",
+    body: "This static website loads the Google Analytics tag. Download links point to GitHub Releases, which is operated by GitHub under its own privacy statement.",
   },
   {
     title: "Verify it",
@@ -32,7 +32,7 @@ const sections = [
 
 <Base
   title="RDB privacy"
-  description="How RDB handles your data: no account, no telemetry, credentials in your OS keychain, and a single optional update check you can turn off."
+  description="How RDB handles your data: no account, no telemetry, credentials in your OS keychain, optional model providers, MCP clients, and release checks."
   path="/privacy"
 >
   <section class="page-hero">
