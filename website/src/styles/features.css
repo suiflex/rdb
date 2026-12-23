@@ -1,0 +1,50 @@
+.feature-manual {
+
+  & {
+    width: min(92%, 1240px);
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 238px minmax(0, 1fr);
+    gap: clamp(30px, 5vw, 80px);
+    padding: 42px 0 64px;
+  }
+  .feature-index {
+    position: sticky;
+    top: 84px;
+    align-self: start;
+    max-height: calc(100vh - 96px);
+    overflow: auto;
+  }
+  h1 { font: 580 1.7rem/1.15 var(--font-display); letter-spacing: -.04em; margin: 0 0 19px 10px; }
+  nav { display: grid; gap: 2px; }
+  nav a {
+    display: flex; align-items: center; gap: 12px; padding: 11px 10px;
+    border-radius: 4px; font-size: .9rem; line-height: 1.4; color: var(--color-fg-2);
+    text-decoration: none;
+  }
+  nav a svg { stroke: currentColor; color: var(--color-fg-3); }
+  nav a:hover { background: var(--color-panel); color: var(--color-fg); }
+  nav a[aria-current] { color: #e6f3de; background: #232d22; font-weight: 600; }
+  nav a[aria-current] svg { color: var(--color-accent-soft); }
+  select { display: none; }
+  section { scroll-margin-top: 88px; }
+  section + section { border-top: 1px solid var(--color-line); margin-top: 48px; padding-top: 32px; }
+  h2 { font: 550 clamp(2rem, 3.5vw, 3.3rem)/1.05 var(--font-display); letter-spacing: -.05em; margin: 0 0 22px; }
+  figure img { width: 100%; height: auto; border: 1px solid var(--color-line-2); border-radius: 5px; cursor: zoom-in; }
+  figcaption { font-size: .85rem; color: var(--color-fg-3); margin: 8px 0 22px; }
+  dl { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 28px; }
+  dl > div { border-top: 1px solid var(--color-line); padding-block: 16px; }
+  dt { font: 550 1.05rem var(--font-display); }
+  dd { margin-top: 6px; line-height: 1.6; color: var(--color-fg-2); }
+  .theme-link { color: var(--color-accent-soft); text-decoration: underline; }
+  @media(max-width:740px) {
+    & { display: block; padding-top: 0; }
+    .feature-index { top: 64px; z-index: 2; background: var(--color-ink); display:flex; gap: 12px; align-items:center; padding-block: 12px; border-bottom:1px solid var(--color-line); }
+    h1 { margin: 0; font-size: 1.25rem; }
+    nav { display:none; }
+    select { display:block; min-width:0; margin-left:auto; max-width:72%; padding:8px; border:1px solid var(--color-line-2); color:var(--color-fg); background:var(--color-panel); }
+    .entries { padding-top:24px; }
+    section { scroll-margin-top: 146px; }
+    dl { grid-template-columns: 1fr; }
+  }
+}
