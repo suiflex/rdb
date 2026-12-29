@@ -158,6 +158,20 @@ To enable writes, add `--env RDB_MCP_ALLOW_WRITES=1` only for a trusted connecti
 
 Prebuilt installers are expected to be attached to GitHub Releases.
 
+### Nightly builds
+
+Choose a **Nightly** pre-release on [GitHub Releases](https://github.com/suiflex/rdb/releases)
+to try changes from `develop`. Download the asset for your platform, or set
+`RDB_VERSION` to the exact nightly tag when running the direct installer.
+Nightly uses a purple database icon with a crescent moon. Settings → About
+shows the tag. Install the next nightly the same way to stay on this channel.
+The direct installer can replace existing command-line binaries or links.
+
+Maintainers can select **Actions → release-please → Run workflow** on
+`develop`. Choose **stable** (default) to prepare the release PR, or **nightly**
+to build that commit. The nightly schedule also checks `develop` at 01:17 WIB
+(18:17 UTC). A published nightly for the same commit skips the build.
+
 ### npm (all platforms)
 
 ```bash
