@@ -150,6 +150,8 @@ jobs:
       tag: ${{ steps.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Prepare draft for this commit
         id: prepare
         env:
@@ -163,11 +165,16 @@ jobs:
             -f query='query($owner:String!, $repo:String!, $tag:String!) {
               repository(owner:$owner, name:$repo) { release(tagName:$tag) { isDraft } }
             }' --jq 'if .data.repository.release == null then "new" elif .data.repository.release.isDraft then "draft" else "published" end')
+          if [[ "$state" == published ]]; then
+            echo "$tag already published"
+            exit 0
+          fi
+          notes="$RUNNER_TEMP/nightly-notes.md"
+          python3 .github/scripts/nightly_notes.py "$tag" "$GITHUB_SHA" > "$notes"
           case "$state" in
-            published) echo "$tag already published"; exit 0 ;;
             new) gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
-                   --title "RDB Nightly $day (${GITHUB_SHA:0:12})" --notes "Nightly build of develop at $GITHUB_SHA." ;;
-            draft) echo "Resuming $tag" ;;
+                   --title "RDB Nightly $day (${GITHUB_SHA:0:12})" --notes-file "$notes" ;;
+            draft) gh release edit "$tag" --notes-file "$notes" ;;
             *) exit 1 ;;
           esac
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
