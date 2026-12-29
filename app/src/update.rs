@@ -89,7 +89,10 @@ impl InstallMethod {
     /// `.app` bundle on macOS, a recognized target on Windows) — a dev build
     /// or unsupported platform falls back to the same hint-only behavior.
     pub fn self_update_supported(self, exe: Option<&std::path::Path>) -> bool {
-        self == InstallMethod::Other && crate::self_update::is_swappable(exe)
+        // The updater downloads the latest stable release.
+        option_env!("RDB_NIGHTLY_TAG").is_none()
+            && self == InstallMethod::Other
+            && crate::self_update::is_swappable(exe)
     }
 }
 
@@ -181,6 +184,18 @@ fn release_field(url: &str, field: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_install_self_update_respects_build_channel() {
+        let exe = Some(Path::new(
+            "/Applications/RDB Nightly.app/Contents/MacOS/rdb",
+        ));
+        let expected =
+            option_env!("RDB_NIGHTLY_TAG").is_none() && crate::self_update::is_swappable(exe);
+        assert_eq!(InstallMethod::Other.self_update_supported(exe), expected);
+        assert!(!InstallMethod::Homebrew.self_update_supported(exe));
+        assert!(!InstallMethod::Scoop.self_update_supported(exe));
+    }
 
     #[test]
     fn detects_homebrew_and_scoop_from_path() {
