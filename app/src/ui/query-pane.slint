@@ -207,7 +207,7 @@ export component QueryPane inherits Rectangle {
                 spacing: Tokens.sp3;
 
                 // Column filter toggle
-                VerticalLayout {
+                if root.result-kind != 1: VerticalLayout {
                     alignment: center;
                     Rectangle {
                         height: 32px;
@@ -239,7 +239,9 @@ export component QueryPane inherits Rectangle {
                 // Mongo filter document (server-side find filter).
                 if root.result-kind == 1: VerticalLayout {
                     alignment: center;
-                    FilterField {
+                    property <int> focus-tick: root.focus-filter-tick;
+                    changed focus-tick => { mongo-filter-field.focus-input(); }
+                    mongo-filter-field := FilterField {
                         width: 260px;
                         placeholder: "Filter — { \"field\": value }";
                         clearable: true;
@@ -250,6 +252,13 @@ export component QueryPane inherits Rectangle {
                         completion-choose(i) => { root.filter-completion-choose(i); }
                         completion-key(k) => { root.filter-completion-key(k) }
                         edited(t) => { root.mongo-filter-edited(t); }
+                    }
+                }
+                if root.result-kind == 1: VerticalLayout {
+                    alignment: center;
+                    PrimaryButton {
+                        text: "Apply";
+                        clicked => { root.apply-mongo-filter(); }
                     }
                 }
                 // sort text
@@ -344,7 +353,7 @@ export component QueryPane inherits Rectangle {
         }
 
         // One TablePlus-style condition row.
-        if root.browse-mode && root.filter-open: Rectangle {
+        if root.browse-mode && root.filter-open && root.result-kind != 1: Rectangle {
             property <int> focus-tick: root.focus-filter-tick;
             changed focus-tick => { filter-value.focus-input(); }
             height: 64px; // 56px Material text field + row padding
@@ -828,7 +837,7 @@ export component QueryPane inherits Rectangle {
                 sort-col(i) => { root.sort-col(i); }
                 copy-column(i, action) => { root.copy-column(i, action); }
                 reorder-col(i, x) => { root.reorder-col(i, x); }
-                filter-open: root.filter-open;
+                filter-open: root.filter-open && !(root.browse-mode && root.result-kind == 1);
                 col-filter-values: root.grid-col-filters;
                 set-col-filter(i, t) => { root.set-col-filter(i, t); }
                 selected-row <=> root.selected-row;
