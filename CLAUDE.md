@@ -68,11 +68,10 @@ release on `develop`): conventional commits drive an auto-maintained release
 PR that bumps the version and `app/CHANGELOG.md`; merging it tags `vX.Y.Z`
 and cuts a GitHub Release. The `app` package (`rdb`) is the tracked version.
 
-`release-build.yml` does the actual packaging once that tag lands: builds
+Once the stable tag lands, `release-build.yml` calls `release-assets.yml` to build
 the desktop app, CLI, and MCP server for each target (macOS `.dmg` with an
-ad-hoc-codesigned `.app`, Windows `.exe` files, Linux `.tar.gz`). It attaches
-them to the GitHub Release,
-and publishes to the `suiflex/homebrew-tap` formula/cask, the
+ad-hoc-codesigned `.app`, Windows `.exe` files, Linux `.tar.gz`). `release-assets.yml` attaches
+them to the GitHub Release. `release-build.yml` then publishes to the `suiflex/homebrew-tap` formula/cask, the
 `suiflex/scoop-bucket`, and npm (`@suiflex/rdb`, postinstall downloads the
 matching asset). `scripts/install.sh` / `scripts/install.ps1` are the direct
 (non-package-manager) install path and hit the same GitHub Releases API.
