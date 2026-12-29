@@ -167,6 +167,10 @@ Nightly uses a purple database icon with a crescent moon. Settings → About
 shows the tag. Install the next nightly the same way to stay on this channel.
 The direct installer can replace existing command-line binaries or links.
 
+Stable and nightly share the saved connections in `connections.json`. If you
+save a connection for an engine that your stable version cannot read, stable
+may show an empty connection list. The entries remain in the file.
+
 Maintainers can select **Actions → release-please → Run workflow** on
 `develop`. Choose **stable** (default) to prepare the release PR, or **nightly**
 to build that commit on demand. If that commit already has a published nightly,
