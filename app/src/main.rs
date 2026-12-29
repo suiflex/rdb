@@ -5766,7 +5766,11 @@ fn main() -> Result<(), slint::PlatformError> {
     window.set_nosql_collection_limit(settings.borrow().get().nosql_collection_limit.max(1) as i32);
     window.set_auto_table_alias(settings.borrow().get().editor.auto_table_alias);
     window.set_error_highlight(settings.borrow().get().editor.error_highlight);
-    window.set_app_version(env!("CARGO_PKG_VERSION").into());
+    window.set_app_version(
+        option_env!("RDB_NIGHTLY_TAG")
+            .unwrap_or(env!("CARGO_PKG_VERSION"))
+            .into(),
+    );
 
     // Fixed window size for the screenshot loop: RDB_WIN=WxH (logical px).
     if let Ok(spec) = std::env::var("RDB_WIN") {

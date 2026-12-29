@@ -1,4 +1,8 @@
 fn main() {
+    println!("cargo:rerun-if-env-changed=RDB_WINDOWS_ICON_RESOURCE");
+    if let Ok(resource) = std::env::var("RDB_WINDOWS_ICON_RESOURCE") {
+        println!("cargo:rustc-link-arg-bin=rdb={resource}");
+    }
     // The Slint compiler recurses over the UI's expression tree. Windows'
     // 1 MB default main-thread stack overflows on a UI this deep (Linux/macOS
     // default to 8 MB and are fine), so compile on a thread with a large,
