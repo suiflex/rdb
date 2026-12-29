@@ -10,8 +10,6 @@ on:
         required: true
         default: stable
         options: [stable, nightly]
-  schedule:
-    - cron: '17 18 * * *' # 01:17 WIB
   # A merged release PR is finalized automatically into a tag and release.
   pull_request:
     types: [closed]
@@ -22,7 +20,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: release-please-${{ (github.event_name == 'schedule' || inputs.channel == 'nightly') && 'nightly' || github.ref }}
+  group: release-please-${{ inputs.channel == 'nightly' && 'nightly' || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -144,8 +142,7 @@ jobs:
   prepare-nightly:
     if: >-
       github.ref == 'refs/heads/develop' &&
-      (github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.channel == 'nightly'))
+      github.event_name == 'workflow_dispatch' && inputs.channel == 'nightly'
     runs-on: ubuntu-latest
     permissions:
       contents: write
