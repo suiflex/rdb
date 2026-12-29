@@ -3,6 +3,15 @@ name: release-please
 on:
   # A maintainer starts release preparation explicitly after batching changes.
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel
+        type: choice
+        required: true
+        default: stable
+        options: [stable, nightly]
+  schedule:
+    - cron: '17 18 * * *' # 01:17 WIB
   # A merged release PR is finalized automatically into a tag and release.
   pull_request:
     types: [closed]
@@ -13,7 +22,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: release-please-${{ github.ref }}
+  group: release-please-${{ (github.event_name == 'schedule' || inputs.channel == 'nightly') && 'nightly' || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -21,8 +30,8 @@ jobs:
     # Manual runs prepare/update the release PR. Pull request runs only
     # finalize a merged Release Please PR, never an application PR.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.merged == true &&
+      (github.event_name == 'workflow_dispatch' && inputs.channel == 'stable') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.merged == true &&
       startsWith(github.event.pull_request.head.ref, 'release-please--'))
     runs-on: ubuntu-latest
     steps:
@@ -131,3 +140,60 @@ jobs:
           git add -A CHANGELOG.md app/CHANGELOG.md
           git commit -m "docs: fold and attribute changelog"
           git push origin "$branch"
+
+  prepare-nightly:
+    if: >-
+      github.ref == 'refs/heads/develop' &&
+      (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.channel == 'nightly'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare draft for this commit
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          day=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d "$GITHUB_SHA")
+          tag="nightly-$day-${GITHUB_SHA:0:12}"
+          # GraphQL binds the variables supplied with -F.
+          # shellcheck disable=SC2016
+          state=$(gh api graphql -F owner="$GITHUB_REPOSITORY_OWNER" -F repo="${GITHUB_REPOSITORY#*/}" -F tag="$tag" \
+            -f query='query($owner:String!, $repo:String!, $tag:String!) {
+              repository(owner:$owner, name:$repo) { release(tagName:$tag) { isDraft } }
+            }' --jq 'if .data.repository.release == null then "new" elif .data.repository.release.isDraft then "draft" else "published" end')
+          case "$state" in
+            published) echo "$tag already published"; exit 0 ;;
+            new) gh release create "$tag" --draft --prerelease --target "$GITHUB_SHA" \
+                   --title "RDB Nightly $day (${GITHUB_SHA:0:12})" --notes "Nightly build of develop at $GITHUB_SHA." ;;
+            draft) echo "Resuming $tag" ;;
+            *) exit 1 ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build-nightly:
+    needs: prepare-nightly
+    if: needs.prepare-nightly.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release-assets.yml
+    with:
+      sha: ${{ github.sha }}
+      tag: ${{ needs.prepare-nightly.outputs.tag }}
+      nightly: true
+
+  publish-nightly:
+    needs: [prepare-nightly, build-nightly]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish tested nightly assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-nightly.outputs.tag }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
